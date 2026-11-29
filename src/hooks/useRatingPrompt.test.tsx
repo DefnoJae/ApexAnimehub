@@ -124,6 +124,23 @@ test("scrubs again once 2 hours have passed", () => {
   expect(promptId()).toBe("2");
 });
 
+test("re-checks after 2 hours when the page becomes visible", () => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "visible",
+  });
+  localStorage.setItem(SCRUB_KEY, String(Date.now()));
+  const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("");
+
+  localStorage.setItem(SCRUB_KEY, String(Date.now() - (2 * 60 * 60 * 1000 + 1000)));
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(promptId()).toBe("2");
+});
+
 test("dismissing a prompt skips that anime and picks another later", () => {
   const accounts = makeAccounts([
     makeEntry({ id: 2, __score: 0 }),
