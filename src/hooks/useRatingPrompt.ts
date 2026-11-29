@@ -108,6 +108,20 @@ export function useRatingPrompt({
     return () => window.clearInterval(timer);
   }, [scrub]);
 
+  // Wake exactly when the cooldown ends so the card appears while the page
+  // stays open. The interval and visibility listener remain safety nets.
+  useEffect(() => {
+    if (isWatching || !ready || !hasEntries || isSubmitting) return;
+    const remaining = Math.max(
+      0,
+      SCRUB_INTERVAL_MS - (Date.now() - readLastScrub()),
+    );
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible") scrub();
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [scrub, isWatching, ready, hasEntries, isSubmitting]);
+
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") scrub();

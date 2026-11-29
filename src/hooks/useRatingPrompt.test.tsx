@@ -60,6 +60,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  jest.useRealTimers();
 });
 
 function promptId(): string {
@@ -121,6 +122,27 @@ test("scrubs again once 2 hours have passed", () => {
   localStorage.setItem(SCRUB_KEY, String(Date.now() - (2 * 60 * 60 * 1000 + 1000)));
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("2");
+});
+
+test("shows the next prompt when the cooldown expires without a refresh", () => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "visible",
+  });
+  jest.useFakeTimers("modern");
+  jest.setSystemTime(new Date("2026-11-29T12:00:00Z"));
+  localStorage.setItem(
+    SCRUB_KEY,
+    String(Date.now() - (2 * 60 * 60 * 1000 - 5 * 60 * 1000)),
+  );
+  const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("");
+
+  act(() => {
+    jest.advanceTimersByTime(5 * 60 * 1000 + 1000);
+  });
   expect(promptId()).toBe("2");
 });
 
