@@ -110,15 +110,25 @@ test("does not record a scrub while the account list is still hydrating", () => 
   expect(promptId()).toBe("2");
 });
 
-test("does not scrub within 12 hours of the last scrub", () => {
+test("does not scrub within 2 hours of the last scrub", () => {
   localStorage.setItem(SCRUB_KEY, String(Date.now()));
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
   expect(promptId()).toBe("");
 });
 
-test("a dismissed prompt is eligible again on the next 12-hour scrub", () => {
+test("scrubs again once 2 hours have passed", () => {
+  localStorage.setItem(SCRUB_KEY, String(Date.now() - (2 * 60 * 60 * 1000 + 1000)));
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("2");
+});
+
+test("dismissing a prompt skips that anime and picks another later", () => {
+  const accounts = makeAccounts([
+    makeEntry({ id: 2, __score: 0 }),
+    makeEntry({ id: 3, __score: 0 }),
+  ]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
   expect(promptId()).toBe("2");
   act(() => {
@@ -128,7 +138,20 @@ test("a dismissed prompt is eligible again on the next 12-hour scrub", () => {
 
   localStorage.removeItem(SCRUB_KEY);
   remount(accounts);
-  expect(promptId()).toBe("2");
+  expect(promptId()).toBe("3");
+});
+
+test("no new prompt within 2 hours of a dismissal, even after refresh", () => {
+  const accounts = makeAccounts([
+    makeEntry({ id: 2, __score: 0 }),
+    makeEntry({ id: 3, __score: 0 }),
+  ]);
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  act(() => {
+    node.querySelector<HTMLElement>('[data-testid="hide"]')!.click();
+  });
+  remount(accounts);
+  expect(promptId()).toBe("");
 });
 
 test("a successfully rated anime is not prompted again even if local cache lags", async () => {
@@ -180,10 +203,10 @@ test("ignores repeated rating clicks while a submission is in flight", async () 
   );
 }, 10000);
 
-test("hides prompt when watching becomes true", () => {
+test("keeps an open prompt when watching becomes true", () => {
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
   expect(promptId()).toBe("2");
   act(() => root.render(<Harness accounts={accounts} isWatching={true} />));
-  expect(promptId()).toBe("");
+  expect(promptId()).toBe("2");
 });

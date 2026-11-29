@@ -83,7 +83,7 @@ test("renders an accessible dialog with heading and anime title", () => {
   mount({ anime: makeAnime({ title: { english: "Ben-To" } }) });
   const dialog = node.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
-  expect(dialog?.getAttribute("aria-modal")).toBe("true");
+  expect(dialog?.getAttribute("aria-modal")).toBeNull();
   expect(node.textContent).toContain("What did you think?");
   expect(node.textContent).toContain("Ben-To");
 });
@@ -322,20 +322,20 @@ test("closes via X button", () => {
   expect(onClose).toHaveBeenCalled();
 });
 
-test("closes via backdrop click", () => {
+test("backdrop click leaves the prompt open", () => {
   const { onClose } = mount();
   act(() => {
     node
       .querySelector(".rating-prompt-backdrop")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
-  expect(onClose).toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
-test("closes via Escape key", () => {
+test("Escape leaves the prompt open", () => {
   const { onClose } = mount();
   act(() => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   });
-  expect(onClose).toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
 });

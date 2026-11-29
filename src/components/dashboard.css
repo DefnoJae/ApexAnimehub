@@ -2498,6 +2498,8 @@ input:focus-visible {
   inset: 0;
   z-index: 650;
   background: transparent;
+  /* Non-modal: the page behind stays fully interactive. */
+  pointer-events: none;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -2506,6 +2508,7 @@ input:focus-visible {
 
 .rating-prompt-drawer {
   position: relative;
+  pointer-events: auto;
   box-sizing: border-box;
   width: min(92vw, 400px);
   min-height: 160px;

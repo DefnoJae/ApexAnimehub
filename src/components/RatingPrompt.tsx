@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Star, X } from "lucide-react";
 import type { LibraryAnime } from "../hooks/useLibrary";
 
@@ -44,14 +44,6 @@ export function RatingPrompt({
   const [tooltipLeft, setTooltipLeft] = useState<number | null>(null);
   const [suppressHoverUntilLeave, setSuppressHoverUntilLeave] = useState(false);
   const starsRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
 
   const showTooltip = useCallback((rating: number, x: number) => {
     const rect = starsRef.current?.getBoundingClientRect();
@@ -126,22 +118,17 @@ export function RatingPrompt({
   const tooltipVisible = hoverRating != null && !isSubmitting;
 
   return (
-    <div className="rating-prompt-backdrop" onClick={onClose}>
+    <div className="rating-prompt-backdrop">
       <div
         className="rating-prompt-drawer"
         role="dialog"
-        aria-modal="true"
         aria-labelledby="rating-prompt-heading"
-        onClick={(event) => event.stopPropagation()}
       >
         {!isSubmitting ? (
           <button
             className="rating-prompt-close"
             aria-label="Close rating prompt"
-            onClick={(event) => {
-              event.stopPropagation();
-              onClose();
-            }}
+            onClick={onClose}
           >
             <X size={20} />
           </button>
