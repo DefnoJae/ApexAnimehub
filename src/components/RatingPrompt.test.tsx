@@ -234,6 +234,57 @@ test("keyboard focus previews score and Enter submits it", () => {
   expect(onRate).toHaveBeenCalledWith(4);
 });
 
+test("clears the keyboard preview when focus leaves the star row", () => {
+  mount();
+  act(() => {
+    (starHalf(2, "right") as HTMLElement).focus();
+  });
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(true);
+
+  act(() => {
+    starsRow().dispatchEvent(
+      new FocusEvent("focusout", {
+        bubbles: true,
+        relatedTarget: document.body,
+      }),
+    );
+  });
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(false);
+  expect(node.querySelectorAll(".rating-star-fill-full")).toHaveLength(0);
+});
+
+test("keeps the keyboard preview while focus moves between star halves", () => {
+  mount();
+  act(() => {
+    (starHalf(2, "right") as HTMLElement).focus();
+  });
+
+  act(() => {
+    starHalf(2, "right")!.dispatchEvent(
+      new FocusEvent("focusout", {
+        bubbles: true,
+        relatedTarget: starHalf(3, "left"),
+      }),
+    );
+  });
+  expect(node.querySelector(".rating-prompt-tooltip")?.textContent).toBe(
+    "4 / 10",
+  );
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(true);
+});
+
 test("shows spherical loader during submission and disables star targets", () => {
   mount({ isSubmitting: true });
   expect(node.querySelector(".rating-prompt-spherical-line")).not.toBeNull();

@@ -88,6 +88,15 @@ export function RatingPrompt({
     setSuppressHoverUntilLeave(false);
   }, []);
 
+  const handleStarsBlur = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      const next = event.relatedTarget as Node | null;
+      if (next && event.currentTarget.contains(next)) return;
+      setHoverRating(null);
+    },
+    [],
+  );
+
   const handleStarClick = useCallback(
     (index: number, half: Half) => {
       if (isSubmitting) return;
@@ -160,6 +169,7 @@ export function RatingPrompt({
               className="rating-prompt-stars"
               ref={starsRef}
               onMouseLeave={handleStarsMouseLeave}
+              onBlur={handleStarsBlur}
             >
               {Array.from({ length: STAR_COUNT }).map((_, i) => {
                 const index = i + 1;
