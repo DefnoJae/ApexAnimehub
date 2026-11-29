@@ -54,6 +54,15 @@ export function useRatingPrompt({
   const currentAccounts = useRef(accounts);
   currentAccounts.current = accounts;
 
+  // useAccounts hydrates the cached list asynchronously. Wait for that to
+  // settle so a first scrub never records "no candidates" against an empty
+  // list and blocks prompts for a full 12 hours.
+  const ready =
+    !accounts.checking &&
+    !accounts.libraryLoading &&
+    !!(accounts.connected?.anilist || accounts.connected?.mal);
+  const hasEntries = accounts.libraryEntries.length > 0;
+
   const findUnratedCompleted = useCallback((): LibraryAnime | null => {
     const prompted = readPrompted();
     const entries = currentAccounts.current.libraryEntries;
@@ -67,7 +76,10 @@ export function useRatingPrompt({
   }, []);
 
   const scrub = useCallback(() => {
-    if (isWatching) return;
+    if (isWatching || !ready) return;
+    // An empty list here means the cached snapshot has not hydrated yet;
+    // do not record a scrub until entries are actually available.
+    if (!hasEntries) return;
     const now = Date.now();
     if (now - readLastScrub() < SCRUB_INTERVAL_MS) return;
     const candidate = findUnratedCompleted();
@@ -76,9 +88,9 @@ export function useRatingPrompt({
       return;
     }
     setPromptAnime(candidate);
-    savePrompted([...readPrompted(), keyFor(candidate)]);
+    savePrompted([...Array.from(readPrompted()), keyFor(candidate)]);
     saveLastScrub(now);
-  }, [isWatching, findUnratedCompleted]);
+  }, [isWatching, ready, hasEntries, findUnratedCompleted]);
 
   useEffect(() => {
     scrub();
@@ -107,9 +119,13 @@ export function useRatingPrompt({
       if (!promptAnime) return;
       setIsSubmitting(true);
       try {
-        await currentAccounts.current.sync(promptAnime, "completed", undefined, undefined, {
-          score: rating,
-        });
+        await currentAccounts.current.sync(
+          promptAnime,
+          "completed",
+          undefined,
+          false,
+          { scores: { anilist: rating, mal: rating } },
+        );
       } finally {
         // Keep the spherical loader visible for a full 3-second revolution
         // before closing the prompt, even if the sync resolves quickly.

@@ -8,7 +8,7 @@ const SCRUB_KEY = "apex_rating_prompt_last_scrub_v1";
 const PROMPTED_KEY = "apex_rating_prompt_prompted_v1";
 
 function makeEntry(
-  overrides: Partial<LibraryAnime> & { score?: number } = {},
+  overrides: Partial<LibraryAnime> & { __score?: number } = {},
 ): LibraryAnime {
   return {
     id: overrides.id ?? 1,
@@ -29,6 +29,9 @@ function makeAccounts(entries: LibraryAnime[], sync?: jest.Mock) {
       updatedAt: Date.now(),
     })),
     sync: sync ?? (jest.fn().mockResolvedValue([]) as any),
+    checking: false,
+    libraryLoading: false,
+    connected: { anilist: true, mal: true },
   } as any;
 }
 
@@ -97,6 +100,26 @@ test("does not scrub within 12 hours of the last scrub", () => {
   expect(promptId()).toBe("");
 });
 
+test("does not record a scrub while the account list is still hydrating", () => {
+  const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
+  accounts.checking = true;
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("");
+  expect(localStorage.getItem(SCRUB_KEY)).toBeNull();
+
+  accounts.checking = false;
+  accounts.libraryEntries = [];
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("");
+  expect(localStorage.getItem(SCRUB_KEY)).toBeNull();
+
+  accounts.libraryEntries = [
+    { anime: makeEntry({ id: 2, __score: 0 }), status: "completed", score: 0 },
+  ];
+  act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  expect(promptId()).toBe("2");
+});
+
 test("rateAnime calls sync with the score and clears the prompt after animation", async () => {
   const sync = jest.fn().mockResolvedValue([]);
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })], sync);
@@ -109,8 +132,8 @@ test("rateAnime calls sync with the score and clears the prompt after animation"
     expect.objectContaining({ id: 2 }),
     "completed",
     undefined,
-    undefined,
-    { score: 7 },
+    false,
+    { scores: { anilist: 7, mal: 7 } },
   );
   expect(promptId()).toBe("");
 }, 10000);

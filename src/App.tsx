@@ -13,6 +13,8 @@ import { getDisplayTitle } from "./utils/schedule";
 import { DubScheduleView } from "./components/DubScheduleView";
 
 import { useAccounts } from "./hooks/useAccounts";
+import { useRatingPrompt } from "./hooks/useRatingPrompt";
+import { RatingPrompt } from "./components/RatingPrompt";
 import { AccountSettings } from "./components/AccountSettings";
 import { AnimeDetails, nextDetailEpisode } from "./components/AnimeDetails";
 import { sameAnime } from "./hooks/useLibrary";
@@ -50,6 +52,10 @@ export default function App() {
   const accounts = useAccounts();
   const [showAccounts, setShowAccounts] = useState(false);
   const { route, navigate, back, closePlayer } = usePageRoute();
+  const ratingPrompt = useRatingPrompt({
+    accounts,
+    isWatching: !!route.play,
+  });
   const view = route.view;
   const [watchOrderAnime, setWatchOrderAnime] = useState<DashboardAnime | null>(null);
   const [loading, setLoading] = useState(true);
@@ -869,6 +875,14 @@ export default function App() {
           )}
         </div>
       </main>
+      {ratingPrompt.promptAnime && (
+        <RatingPrompt
+          anime={ratingPrompt.promptAnime}
+          onRate={ratingPrompt.rateAnime}
+          onClose={ratingPrompt.hidePrompt}
+          isSubmitting={ratingPrompt.isSubmitting}
+        />
+      )}
     </div>
   );
 }

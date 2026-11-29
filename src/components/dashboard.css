@@ -2631,6 +2631,11 @@ input:focus-visible {
   width: 100%;
   height: 100%;
   display: block;
+  color: #6f6780;
+  transition: color 0.15s ease;
+}
+.rating-star-container:hover .rating-star-outline {
+  color: #8f86a6;
 }
 
 .rating-star-fill {
@@ -2640,6 +2645,8 @@ input:focus-visible {
   height: 100%;
   overflow: hidden;
   pointer-events: none;
+  color: var(--apex-accent, #a778ff);
+  filter: drop-shadow(0 0 6px #a778ff55);
 }
 .rating-star-fill-full {
   width: 100%;
@@ -2681,14 +2688,17 @@ input:focus-visible {
   stroke: #a778ff;
   stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 150;
-  stroke-dashoffset: 150;
+  /* A single arc of the circle that rotates exactly once over 3 seconds. */
+  stroke-dasharray: 88 100;
   transform-origin: 50% 50%;
   animation: rating-prompt-draw 3s linear forwards;
 }
 @keyframes rating-prompt-draw {
+  from {
+    transform: rotate(0deg);
+  }
   to {
-    stroke-dashoffset: 0;
+    transform: rotate(360deg);
   }
 }
 
@@ -2703,6 +2713,5 @@ input:focus-visible {
   }
   .rating-prompt-spherical-line {
     animation: none;
-    stroke-dashoffset: 0;
   }
 }
