@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Star, X } from "lucide-react";
 import type { LibraryAnime } from "../hooks/useLibrary";
 
@@ -38,7 +38,12 @@ export function RatingPrompt({
   onClose,
   isSubmitting,
 }: RatingPromptProps) {
-  const [previewRating, setPreviewRating] = useState<number | null>(null);
+  const [selectedRating, setSelectedRating] = useState<number | null>(null);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [tooltipRating, setTooltipRating] = useState<number | null>(null);
+  const [tooltipLeft, setTooltipLeft] = useState<number | null>(null);
+  const [suppressHoverUntilLeave, setSuppressHoverUntilLeave] = useState(false);
+  const starsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -48,11 +53,49 @@ export function RatingPrompt({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  const showTooltip = useCallback((rating: number, x: number) => {
+    const rect = starsRef.current?.getBoundingClientRect();
+    const boundedX =
+      rect && rect.width > 52 ? Math.min(Math.max(x, 26), rect.width - 26) : x;
+    setHoverRating(rating);
+    setTooltipRating(rating);
+    setTooltipLeft(boundedX);
+  }, []);
+
+  const setTooltipFromPointer = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>, rating: number) => {
+      if (isSubmitting || suppressHoverUntilLeave) return;
+      const rect = starsRef.current?.getBoundingClientRect();
+      const x = rect ? event.clientX - rect.left : event.clientX;
+      showTooltip(rating, x);
+    },
+    [isSubmitting, suppressHoverUntilLeave, showTooltip],
+  );
+
+  const setTooltipFromFocus = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>, rating: number) => {
+      if (isSubmitting) return;
+      const rect = starsRef.current?.getBoundingClientRect();
+      const targetRect = event.currentTarget.getBoundingClientRect();
+      const x = rect ? targetRect.left + targetRect.width / 2 - rect.left : 0;
+      showTooltip(rating, x);
+    },
+    [isSubmitting, showTooltip],
+  );
+
+  const handleStarsMouseLeave = useCallback(() => {
+    setHoverRating(null);
+    setSuppressHoverUntilLeave(false);
+  }, []);
+
   const handleStarClick = useCallback(
     (index: number, half: Half) => {
       if (isSubmitting) return;
       const rating = ratingForHalf(index, half);
-      setPreviewRating(rating);
+      setSelectedRating(rating);
+      setHoverRating(null);
+      setTooltipRating(rating);
+      setSuppressHoverUntilLeave(true);
       void onRate(rating).catch(() => {});
     },
     [isSubmitting, onRate],
@@ -69,6 +112,9 @@ export function RatingPrompt({
   );
 
   const title = anime.title?.english || anime.title?.romaji || "Anime";
+  const posterUrl = anime.coverImage?.extraLarge;
+  const displayRating = hoverRating ?? selectedRating;
+  const tooltipVisible = hoverRating != null && !isSubmitting;
 
   return (
     <div className="rating-prompt-backdrop" onClick={onClose}>
@@ -79,66 +125,104 @@ export function RatingPrompt({
         aria-labelledby="rating-prompt-heading"
         onClick={(event) => event.stopPropagation()}
       >
-        <button
-          className="rating-prompt-close"
-          aria-label="Close rating prompt"
-          onClick={(event) => {
-            event.stopPropagation();
-            onClose();
-          }}
-        >
-          <X size={20} />
-        </button>
-        <h2 id="rating-prompt-heading" className="rating-prompt-heading">
-          What did you think?
-        </h2>
-        <p className="rating-prompt-anime-title">{title}</p>
+        {!isSubmitting ? (
+          <button
+            className="rating-prompt-close"
+            aria-label="Close rating prompt"
+            onClick={(event) => {
+              event.stopPropagation();
+              onClose();
+            }}
+          >
+            <X size={20} />
+          </button>
+        ) : null}
 
-        <div className="rating-prompt-stars">
-          {Array.from({ length: STAR_COUNT }).map((_, i) => {
-            const index = i + 1;
-            const fill = starFill(previewRating, index);
-            return (
-              <div key={index} className="rating-star-container">
-                <div className="rating-star">
-                  <Star
-                    size={26}
-                    fill="transparent"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    className="rating-star-outline"
-                  />
-                  <div
-                    className={`rating-star-fill rating-star-fill-${fill}`}
-                    aria-hidden="true"
-                  >
-                    <Star size={26} fill="currentColor" />
+        <div className="rating-prompt-layout">
+          <div className="rating-prompt-poster">
+            {posterUrl ? (
+              <img src={posterUrl} alt={`Cover art for ${title}`} />
+            ) : (
+              <div
+                className="rating-prompt-poster-placeholder"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+
+          <div className="rating-prompt-content">
+            <h2 id="rating-prompt-heading" className="rating-prompt-heading">
+              What did you think?
+            </h2>
+            <p className="rating-prompt-anime-title">{title}</p>
+
+            <div
+              className="rating-prompt-stars"
+              ref={starsRef}
+              onMouseLeave={handleStarsMouseLeave}
+            >
+              {Array.from({ length: STAR_COUNT }).map((_, i) => {
+                const index = i + 1;
+                const fill = starFill(displayRating, index);
+                return (
+                  <div key={index} className="rating-star-container">
+                    <div className="rating-star">
+                      <Star
+                        size={32}
+                        fill="transparent"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        className="rating-star-outline"
+                      />
+                      <div
+                        className={`rating-star-fill rating-star-fill-${fill}`}
+                        aria-hidden="true"
+                      >
+                        <Star size={32} fill="currentColor" />
+                      </div>
+                    </div>
+                    {(["left", "right"] as Half[]).map((half) => {
+                      const rating = ratingForHalf(index, half);
+                      return (
+                        <div
+                          key={half}
+                          role="button"
+                          tabIndex={isSubmitting ? -1 : 0}
+                          aria-label={`${rating} out of 10`}
+                          aria-disabled={isSubmitting}
+                          className={`rating-star-hit rating-star-half-${half}`}
+                          onMouseEnter={(event) =>
+                            setTooltipFromPointer(event, rating)
+                          }
+                          onMouseMove={(event) =>
+                            setTooltipFromPointer(event, rating)
+                          }
+                          onFocus={(event) =>
+                            setTooltipFromFocus(event, rating)
+                          }
+                          onClick={() => handleStarClick(index, half)}
+                          onKeyDown={(event) =>
+                            handleStarKeyDown(event, index, half)
+                          }
+                        />
+                      );
+                    })}
                   </div>
-                </div>
-                {(["left", "right"] as Half[]).map((half) => (
-                  <div
-                    key={half}
-                    role="button"
-                    tabIndex={isSubmitting ? -1 : 0}
-                    aria-label={`${ratingForHalf(index, half)} out of 10`}
-                    aria-disabled={isSubmitting}
-                    className={`rating-star-hit rating-star-half-${half}`}
-                    onMouseEnter={() => setPreviewRating(ratingForHalf(index, half))}
-                    onMouseLeave={() => setPreviewRating(null)}
-                    onClick={() => handleStarClick(index, half)}
-                    onKeyDown={(event) =>
-                      handleStarKeyDown(event, index, half)
-                    }
-                  />
-                ))}
-              </div>
-            );
-          })}
-        </div>
+                );
+              })}
 
-        {previewRating != null && (
-          <p className="rating-prompt-preview">{previewRating} / 10</p>
-        )}
+              <div
+                className={`rating-prompt-tooltip${
+                  tooltipVisible ? " rating-prompt-tooltip-visible" : ""
+                }`}
+                style={{ left: tooltipLeft ?? 0 }}
+                aria-hidden="true"
+              >
+                {tooltipRating ?? 0} / 10
+              </div>
+            </div>
+          </div>
+        </div>
 
         {isSubmitting ? (
           <div className="rating-prompt-loading">

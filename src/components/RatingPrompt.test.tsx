@@ -17,10 +17,12 @@ function makeAnime(overrides: Partial<LibraryAnime> = {}): LibraryAnime {
 let node: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   node = document.createElement("div");
+  document.body.appendChild(node);
   root = createRoot(node);
 });
 afterEach(() => {
   act(() => root.unmount());
+  node.remove();
 });
 
 function mount(props: {
@@ -49,6 +51,34 @@ function starHalf(index: number, half: "left" | "right") {
   return containers[index - 1]?.querySelector(`.rating-star-half-${half}`);
 }
 
+function starsRow() {
+  return node.querySelector(".rating-prompt-stars") as HTMLElement;
+}
+
+function movePointer(index: number, half: "left" | "right", clientX: number) {
+  act(() => {
+    starHalf(index, half)!.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true, clientX }),
+    );
+  });
+}
+
+function clickHalf(index: number, half: "left" | "right") {
+  act(() => {
+    starHalf(index, half)!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+  });
+}
+
+function leaveStars() {
+  act(() => {
+    starsRow().dispatchEvent(
+      new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+    );
+  });
+}
+
 test("renders an accessible dialog with heading and anime title", () => {
   mount({ anime: makeAnime({ title: { english: "Ben-To" } }) });
   const dialog = node.querySelector('[role="dialog"]');
@@ -64,18 +94,41 @@ test("renders 5 stars with 10 accessible half-star targets", () => {
   expect(node.querySelectorAll('[role="button"][aria-label]')).toHaveLength(10);
 });
 
-test("hovering a star lights up the matching fill and preview", () => {
-  mount();
-  act(() => {
-    starHalf(4, "left")!.dispatchEvent(
-      new MouseEvent("mouseover", { bubbles: true }),
-    );
+test("renders poster image from cached cover art", () => {
+  mount({
+    anime: makeAnime({
+      coverImage: { extraLarge: "https://example.com/poster.jpg" },
+    }),
   });
-  expect(node.querySelectorAll(".rating-star-fill-half")).toHaveLength(1);
+  const poster = node.querySelector(
+    ".rating-prompt-poster img",
+  ) as HTMLImageElement;
+  expect(poster.getAttribute("src")).toBe("https://example.com/poster.jpg");
+  expect(poster.getAttribute("alt")).toContain("Ben-To");
+  expect(node.querySelector(".rating-prompt-poster-placeholder")).toBeNull();
+});
+
+test("renders poster placeholder when cover art is missing", () => {
+  mount({ anime: makeAnime({ coverImage: undefined }) });
+  expect(node.querySelector(".rating-prompt-poster img")).toBeNull();
+  expect(node.querySelector(".rating-prompt-poster-placeholder")).not.toBeNull();
+});
+
+test("hovering a star moves a floating tooltip without changing layout", () => {
+  mount();
+  const layout = node.querySelector(".rating-prompt-layout")!;
+  const before = layout.children.length;
+
+  movePointer(4, "left", 120);
+
   expect(node.querySelectorAll(".rating-star-fill-full")).toHaveLength(3);
-  expect(node.querySelector(".rating-prompt-preview")?.textContent).toBe(
-    "7 / 10",
-  );
+  expect(node.querySelectorAll(".rating-star-fill-half")).toHaveLength(1);
+  const tooltip = node.querySelector(".rating-prompt-tooltip") as HTMLElement;
+  expect(tooltip.textContent).toBe("7 / 10");
+  expect(tooltip.classList.contains("rating-prompt-tooltip-visible")).toBe(true);
+  expect(tooltip.parentElement).toBe(starsRow());
+  expect(tooltip.style.left).toBe("120px");
+  expect(layout.children.length).toBe(before);
 });
 
 test("clicking a star calls onRate with the corresponding 10-point rating", () => {
@@ -94,8 +147,85 @@ test("clicking left half of star 4 calls onRate with 7 (half star)", () => {
   expect(onRate).toHaveBeenCalledWith(7);
 });
 
-test("a keyboard activation submits the rating", () => {
+test("clicking locks the rating and hides tooltip until pointer re-enters", () => {
   const { onRate } = mount();
+
+  movePointer(4, "left", 120);
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(true);
+
+  clickHalf(4, "left");
+  expect(onRate).toHaveBeenCalledWith(7);
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(false);
+  expect(node.querySelectorAll(".rating-star-fill-full")).toHaveLength(3);
+  expect(node.querySelectorAll(".rating-star-fill-half")).toHaveLength(1);
+
+  movePointer(2, "right", 60);
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(false);
+
+  leaveStars();
+  movePointer(2, "right", 60);
+  expect(node.querySelector(".rating-prompt-tooltip")?.textContent).toBe(
+    "4 / 10",
+  );
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(true);
+});
+
+test("leaving the star row hides tooltip and keeps clicked stars filled", () => {
+  mount();
+
+  clickHalf(3, "right");
+  leaveStars();
+  movePointer(5, "left", 180);
+  expect(node.querySelector(".rating-prompt-tooltip")?.textContent).toBe(
+    "9 / 10",
+  );
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(true);
+
+  leaveStars();
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(false);
+  expect(node.querySelectorAll(".rating-star-fill-full")).toHaveLength(3);
+  expect(node.querySelectorAll(".rating-star-fill-half")).toHaveLength(0);
+});
+
+test("keyboard focus previews score and Enter submits it", () => {
+  const { onRate } = mount();
+
+  act(() => {
+    (starHalf(2, "right") as HTMLElement).focus();
+  });
+  expect(node.querySelector(".rating-prompt-tooltip")?.textContent).toBe(
+    "4 / 10",
+  );
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(true);
+
   act(() => {
     starHalf(2, "right")!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
@@ -110,6 +240,12 @@ test("shows spherical loader during submission and disables star targets", () =>
   expect(node.querySelector('[role="status"]')?.textContent).toContain(
     "Recording your rating",
   );
+  expect(
+    node
+      .querySelector(".rating-prompt-tooltip")!
+      .classList.contains("rating-prompt-tooltip-visible"),
+  ).toBe(false);
+  expect(node.querySelector(".rating-prompt-close")).toBeNull();
   expect(
     (node.querySelector('[role="button"]') as HTMLElement).getAttribute(
       "aria-disabled",
