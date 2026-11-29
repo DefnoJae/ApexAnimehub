@@ -2519,11 +2519,10 @@ input:focus-visible {
   max-width: 460px;
   padding: 22px 24px 26px;
   border-radius: 24px;
-  border: 1px solid #ffffff17;
+  border: 1px solid var(--apex-border, #ffffff1a);
   background:
-    radial-gradient(ellipse 68% 26% at 50% 0%, #f0a43a24, transparent 72%),
-    radial-gradient(ellipse 80% 38% at 50% 0%, #8b5cf61a, transparent 76%),
-    #0b1020;
+    radial-gradient(ellipse 80% 38% at 50% 0%, #a778ff26, transparent 76%),
+    var(--apex-bg, #0d0d10);
   box-shadow:
     0 30px 90px #000a,
     inset 0 1px 0 #ffffff14;
@@ -2597,23 +2596,27 @@ input:focus-visible {
   justify-content: center;
 }
 
-.rating-star-hit,
-.rating-star-half-hit {
+.rating-star-hit {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-  z-index: 2;
-}
-
-.rating-star-half-hit {
+  top: 0;
   width: 50%;
   height: 100%;
   cursor: pointer;
+  z-index: 2;
+  border-radius: 4px;
 }
 .rating-star-half-left {
   left: 0;
+}
+.rating-star-half-right {
+  right: 0;
+}
+.rating-star-hit:focus-visible {
+  outline: 2px solid var(--apex-accent, #a778ff);
+  outline-offset: 2px;
+}
+.rating-star-hit[aria-disabled="true"] {
+  cursor: default;
 }
 
 .rating-star {
@@ -2662,7 +2665,7 @@ input:focus-visible {
   margin: 4px 0 18px;
   font-size: 14px;
   font-weight: 700;
-  color: #a778ff;
+  color: var(--apex-accent, #a778ff);
 }
 
 .rating-prompt-loading {
@@ -2685,7 +2688,7 @@ input:focus-visible {
 }
 .rating-prompt-spherical-line {
   fill: none;
-  stroke: #a778ff;
+  stroke: var(--apex-accent, #a778ff);
   stroke-width: 3;
   stroke-linecap: round;
   /* A single arc of the circle that rotates exactly once over 3 seconds. */

@@ -4,42 +4,48 @@ import type { useAccounts } from "./useAccounts";
 
 type Accounts = ReturnType<typeof useAccounts>;
 
-const SCRUB_KEY = "apex_rating_prompt_last_scrub_v1";
-const PROMPTED_KEY = "apex_rating_prompt_prompted_v1";
+export const SCRUB_KEY = "apex_rating_prompt_last_scrub_v1";
+export const PROMPTED_KEY = "apex_rating_prompt_prompted_v1";
 const SCRUB_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const POLL_INTERVAL_MS = 30 * 60 * 1000; // re-check every 30 minutes
+const LOADER_MS = 3000; // one full spherical revolution
 
 function keyFor(anime: LibraryAnime): string {
   return anime.idMal ? `mal-${anime.idMal}` : `ani-${anime.id}`;
 }
 
-function readLastScrub(): number {
+function readStorage(key: string): string | null {
   try {
-    const value = localStorage.getItem(SCRUB_KEY);
-    return value ? Number(value) : 0;
+    return localStorage.getItem(key);
   } catch {
-    return 0;
+    return null;
   }
 }
-function saveLastScrub(at: number): void {
+
+function writeStorage(key: string, value: string): void {
   try {
-    localStorage.setItem(SCRUB_KEY, String(at));
+    localStorage.setItem(key, value);
   } catch {}
 }
+
+function readLastScrub(): number {
+  const value = readStorage(SCRUB_KEY);
+  return value ? Number(value) : 0;
+}
+
 function readPrompted(): Set<string> {
+  const value = readStorage(PROMPTED_KEY);
+  if (!value) return new Set();
   try {
-    const value = localStorage.getItem(PROMPTED_KEY);
-    if (!value) return new Set();
     const parsed = JSON.parse(value);
     return Array.isArray(parsed) ? new Set(parsed) : new Set();
   } catch {
     return new Set();
   }
 }
+
 function savePrompted(keys: string[]): void {
-  try {
-    localStorage.setItem(PROMPTED_KEY, JSON.stringify(keys));
-  } catch {}
+  writeStorage(PROMPTED_KEY, JSON.stringify(keys));
 }
 
 export function useRatingPrompt({
@@ -51,6 +57,7 @@ export function useRatingPrompt({
 }) {
   const [promptAnime, setPromptAnime] = useState<LibraryAnime | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const currentAccounts = useRef(accounts);
   currentAccounts.current = accounts;
 
@@ -65,8 +72,7 @@ export function useRatingPrompt({
 
   const findUnratedCompleted = useCallback((): LibraryAnime | null => {
     const prompted = readPrompted();
-    const entries = currentAccounts.current.libraryEntries;
-    for (const entry of entries) {
+    for (const entry of currentAccounts.current.libraryEntries) {
       if (entry.status !== "completed") continue;
       if (entry.score && entry.score > 0) continue;
       if (prompted.has(keyFor(entry.anime))) continue;
@@ -76,7 +82,7 @@ export function useRatingPrompt({
   }, []);
 
   const scrub = useCallback(() => {
-    if (isWatching || !ready) return;
+    if (isWatching || !ready || isSubmitting) return;
     // An empty list here means the cached snapshot has not hydrated yet;
     // do not record a scrub until entries are actually available.
     if (!hasEntries) return;
@@ -84,13 +90,14 @@ export function useRatingPrompt({
     if (now - readLastScrub() < SCRUB_INTERVAL_MS) return;
     const candidate = findUnratedCompleted();
     if (!candidate) {
-      saveLastScrub(now);
+      writeStorage(SCRUB_KEY, String(now));
       return;
     }
     setPromptAnime(candidate);
-    savePrompted([...Array.from(readPrompted()), keyFor(candidate)]);
-    saveLastScrub(now);
-  }, [isWatching, ready, hasEntries, findUnratedCompleted]);
+    // Only the last scrub time is recorded here. A dismissed prompt remains
+    // eligible again after the next 12-hour interval.
+    writeStorage(SCRUB_KEY, String(now));
+  }, [isWatching, ready, hasEntries, isSubmitting, findUnratedCompleted]);
 
   useEffect(() => {
     scrub();
@@ -116,22 +123,34 @@ export function useRatingPrompt({
 
   const rateAnime = useCallback(
     async (rating: number): Promise<void> => {
-      if (!promptAnime) return;
+      if (!promptAnime || submittingRef.current) return;
+      // A ref guards against two clicks landing in the same render tick,
+      // before React has committed the isSubmitting state update.
+      submittingRef.current = true;
       setIsSubmitting(true);
       try {
-        await currentAccounts.current.sync(
-          promptAnime,
-          "completed",
-          undefined,
-          false,
-          { scores: { anilist: rating, mal: rating } },
-        );
-      } finally {
-        // Keep the spherical loader visible for a full 3-second revolution
-        // before closing the prompt, even if the sync resolves quickly.
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        setIsSubmitting(false);
+        // Run the write and the single spherical revolution together so the
+        // loader lasts exactly 3 seconds when the sync finishes quickly.
+        const [results] = await Promise.all([
+          currentAccounts.current.sync(
+            promptAnime,
+            "completed",
+            undefined,
+            false,
+            { scores: { anilist: rating, mal: rating } },
+          ),
+          new Promise((resolve) => setTimeout(resolve, LOADER_MS)),
+        ]);
+        // Only suppress future prompts when the rating actually landed.
+        if (results.some((result) => result.success)) {
+          savePrompted([...Array.from(readPrompted()), keyFor(promptAnime)]);
+        }
         setPromptAnime(null);
+      } catch {
+        // Leave the prompt open so the user can retry a failed sync.
+      } finally {
+        submittingRef.current = false;
+        setIsSubmitting(false);
       }
     },
     [promptAnime],

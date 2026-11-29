@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Star, X } from "lucide-react";
 import type { LibraryAnime } from "../hooks/useLibrary";
 
@@ -11,9 +11,19 @@ interface RatingPromptProps {
 
 const STAR_COUNT = 5;
 const POINTS_PER_STAR = 2;
+type Half = "left" | "right";
+
+/** Translate a half-star target into the underlying 10-point score. */
+function ratingForHalf(index: number, half: Half): number {
+  const base = (index - 1) * POINTS_PER_STAR;
+  return half === "left" ? base + 1 : base + POINTS_PER_STAR;
+}
 
 /** Map a 10-point rating to star fill state per star index (1-based). */
-function starFill(rating: number | null, index: number): "full" | "half" | "none" {
+function starFill(
+  rating: number | null,
+  index: number,
+): "full" | "half" | "none" {
   if (rating == null) return "none";
   const maxPoints = index * POINTS_PER_STAR;
   const minPoints = (index - 1) * POINTS_PER_STAR + 1;
@@ -30,40 +40,43 @@ export function RatingPrompt({
 }: RatingPromptProps) {
   const [previewRating, setPreviewRating] = useState<number | null>(null);
 
-  const handleRate = useCallback(
-    (rating: number) => {
-      void onRate(rating);
-    },
-    [onRate],
-  );
-
-  const handleStarMouseEnter = useCallback(
-    (index: number, half: "left" | "right") => {
-      const base = (index - 1) * POINTS_PER_STAR;
-      setPreviewRating(half === "left" ? base + 1 : base + POINTS_PER_STAR);
-    },
-    [],
-  );
-
-  const handleStarMouseLeave = useCallback(() => {
-    setPreviewRating(null);
-  }, []);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const handleStarClick = useCallback(
-    (index: number, half: "left" | "right") => {
-      const base = (index - 1) * POINTS_PER_STAR;
-      handleRate(half === "left" ? base + 1 : base + POINTS_PER_STAR);
+    (index: number, half: Half) => {
+      if (isSubmitting) return;
+      const rating = ratingForHalf(index, half);
+      setPreviewRating(rating);
+      void onRate(rating).catch(() => {});
     },
-    [handleRate],
+    [isSubmitting, onRate],
   );
 
-  const ratingToShow = previewRating ?? null;
+  const handleStarKeyDown = useCallback(
+    (event: React.KeyboardEvent, index: number, half: Half) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        handleStarClick(index, half);
+      }
+    },
+    [handleStarClick],
+  );
+
   const title = anime.title?.english || anime.title?.romaji || "Anime";
 
   return (
     <div className="rating-prompt-backdrop" onClick={onClose}>
       <div
         className="rating-prompt-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rating-prompt-heading"
         onClick={(event) => event.stopPropagation()}
       >
         <button
@@ -76,23 +89,17 @@ export function RatingPrompt({
         >
           <X size={20} />
         </button>
-        <h2 className="rating-prompt-heading">What did you think?</h2>
+        <h2 id="rating-prompt-heading" className="rating-prompt-heading">
+          What did you think?
+        </h2>
         <p className="rating-prompt-anime-title">{title}</p>
 
         <div className="rating-prompt-stars">
           {Array.from({ length: STAR_COUNT }).map((_, i) => {
             const index = i + 1;
+            const fill = starFill(previewRating, index);
             return (
-              <div
-                key={index}
-                className="rating-star-container"
-              >
-                <div
-                  className="rating-star-hit"
-                  onMouseEnter={() => handleStarMouseEnter(index, "right")}
-                  onMouseLeave={handleStarMouseLeave}
-                  onClick={() => handleStarClick(index, "right")}
-                />
+              <div key={index} className="rating-star-container">
                 <div className="rating-star">
                   <Star
                     size={26}
@@ -102,31 +109,41 @@ export function RatingPrompt({
                     className="rating-star-outline"
                   />
                   <div
-                    className={`rating-star-fill rating-star-fill-${starFill(ratingToShow, index)}`}
+                    className={`rating-star-fill rating-star-fill-${fill}`}
                     aria-hidden="true"
                   >
                     <Star size={26} fill="currentColor" />
                   </div>
                 </div>
-                <div
-                  className="rating-star-half-hit rating-star-half-left"
-                  onMouseEnter={() => handleStarMouseEnter(index, "left")}
-                  onMouseLeave={handleStarMouseLeave}
-                  onClick={() => handleStarClick(index, "left")}
-                />
+                {(["left", "right"] as Half[]).map((half) => (
+                  <div
+                    key={half}
+                    role="button"
+                    tabIndex={isSubmitting ? -1 : 0}
+                    aria-label={`${ratingForHalf(index, half)} out of 10`}
+                    aria-disabled={isSubmitting}
+                    className={`rating-star-hit rating-star-half-${half}`}
+                    onMouseEnter={() => setPreviewRating(ratingForHalf(index, half))}
+                    onMouseLeave={() => setPreviewRating(null)}
+                    onClick={() => handleStarClick(index, half)}
+                    onKeyDown={(event) =>
+                      handleStarKeyDown(event, index, half)
+                    }
+                  />
+                ))}
               </div>
             );
           })}
         </div>
 
-        {ratingToShow != null && (
-          <p className="rating-prompt-preview">{ratingToShow} / 10</p>
+        {previewRating != null && (
+          <p className="rating-prompt-preview">{previewRating} / 10</p>
         )}
 
         {isSubmitting ? (
           <div className="rating-prompt-loading">
             <div className="rating-prompt-spherical">
-              <svg viewBox="0 0 32 32">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
                 <circle
                   className="rating-prompt-spherical-line"
                   cx="16"
@@ -135,7 +152,7 @@ export function RatingPrompt({
                 />
               </svg>
             </div>
-            <span className="rating-prompt-loading-text">
+            <span className="rating-prompt-loading-text" role="status">
               Recording your rating…
             </span>
           </div>
