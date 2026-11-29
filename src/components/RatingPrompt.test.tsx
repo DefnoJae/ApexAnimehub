@@ -29,10 +29,12 @@ function mount(props: {
   anime?: LibraryAnime;
   onRate?: (rating: number) => Promise<void>;
   onClose?: () => void;
+  onOpenDetails?: () => void;
   isSubmitting?: boolean;
 } = {}) {
   const onRate = props.onRate ?? (jest.fn().mockResolvedValue(undefined));
   const onClose = props.onClose ?? jest.fn();
+  const onOpenDetails = props.onOpenDetails ?? jest.fn();
   act(() => {
     root.render(
       <RatingPrompt
@@ -40,10 +42,11 @@ function mount(props: {
         onRate={onRate}
         onClose={onClose}
         isSubmitting={props.isSubmitting ?? false}
+        onOpenDetails={onOpenDetails}
       />,
     );
   });
-  return { onRate, onClose };
+  return { onRate, onClose, onOpenDetails };
 }
 
 function starHalf(index: number, half: "left" | "right") {
@@ -112,6 +115,37 @@ test("renders poster placeholder when cover art is missing", () => {
   mount({ anime: makeAnime({ coverImage: undefined }) });
   expect(node.querySelector(".rating-prompt-poster img")).toBeNull();
   expect(node.querySelector(".rating-prompt-poster-placeholder")).not.toBeNull();
+});
+
+test("anime title links to its detail page and exposes the full title on hover", () => {
+  mount({
+    anime: makeAnime({
+      id: 42,
+      title: {
+        english: "The Extremely Long Title That Will Not Fit In The Card",
+        romaji: "短い別名",
+      },
+    }),
+  });
+  const link = node.querySelector(".rating-prompt-anime-title") as HTMLAnchorElement;
+  expect(link.tagName).toBe("A");
+  expect(link.getAttribute("href")).toBe("/anime/42");
+  expect(link.getAttribute("title")).toBe(
+    "The Extremely Long Title That Will Not Fit In The Card",
+  );
+  expect(link.textContent).toBe(
+    "The Extremely Long Title That Will Not Fit In The Card",
+  );
+});
+
+test("clicking the title opens the anime through the app router", () => {
+  const { onOpenDetails } = mount();
+  act(() => {
+    node
+      .querySelector<HTMLAnchorElement>(".rating-prompt-anime-title")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+  expect(onOpenDetails).toHaveBeenCalledTimes(1);
 });
 
 test("hovering a star moves a floating tooltip without changing layout", () => {

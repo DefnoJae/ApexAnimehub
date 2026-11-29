@@ -1,11 +1,13 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Star, X } from "lucide-react";
 import type { LibraryAnime } from "../hooks/useLibrary";
+import { animePage } from "../hooks/usePageRoute";
 
 interface RatingPromptProps {
   anime: LibraryAnime;
   onRate: (rating: number) => Promise<void>;
   onClose: () => void;
+  onOpenDetails: () => void;
   isSubmitting: boolean;
 }
 
@@ -36,6 +38,7 @@ export function RatingPrompt({
   anime,
   onRate,
   onClose,
+  onOpenDetails,
   isSubmitting,
 }: RatingPromptProps) {
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
@@ -112,6 +115,22 @@ export function RatingPrompt({
     [handleStarClick],
   );
 
+  const handleTitleClick = useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      event.preventDefault();
+      onOpenDetails();
+    },
+    [onOpenDetails],
+  );
+
   const title = anime.title?.english || anime.title?.romaji || "Anime";
   const posterUrl = anime.coverImage?.extraLarge;
   const displayRating = hoverRating ?? selectedRating;
@@ -150,7 +169,14 @@ export function RatingPrompt({
             <h2 id="rating-prompt-heading" className="rating-prompt-heading">
               What did you think?
             </h2>
-            <p className="rating-prompt-anime-title">{title}</p>
+            <a
+              className="rating-prompt-anime-title"
+              href={animePage(anime.id)}
+              title={title}
+              onClick={handleTitleClick}
+            >
+              {title}
+            </a>
 
             <div
               className="rating-prompt-stars"
@@ -165,7 +191,7 @@ export function RatingPrompt({
                   <div key={index} className="rating-star-container">
                     <div className="rating-star">
                       <Star
-                        size={32}
+                        size={30}
                         fill="transparent"
                         stroke="currentColor"
                         strokeWidth={2}
@@ -175,7 +201,7 @@ export function RatingPrompt({
                         className={`rating-star-fill rating-star-fill-${fill}`}
                         aria-hidden="true"
                       >
-                        <Star size={32} fill="currentColor" />
+                        <Star size={30} fill="currentColor" />
                       </div>
                     </div>
                     {(["left", "right"] as Half[]).map((half) => {

@@ -880,6 +880,7 @@ export default function App() {
           anime={ratingPrompt.promptAnime}
           onRate={ratingPrompt.rateAnime}
           onClose={ratingPrompt.hidePrompt}
+          onOpenDetails={() => navigate(animePage(ratingPrompt.promptAnime!.id))}
           isSubmitting={ratingPrompt.isSubmitting}
         />
       )}
