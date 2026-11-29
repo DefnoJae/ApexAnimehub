@@ -4,6 +4,9 @@ import { act } from "react-dom/test-utils";
 import { useRatingPrompt } from "./useRatingPrompt";
 import type { LibraryAnime } from "./useLibrary";
 
+const SCRUB_KEY = "apex_rating_prompt_last_scrub_v1";
+const PROMPTED_KEY = "apex_rating_prompt_prompted_v1";
+
 function makeEntry(
   overrides: Partial<LibraryAnime> & { score?: number } = {},
 ): LibraryAnime {
@@ -30,23 +33,34 @@ function makeAccounts(entries: LibraryAnime[], sync?: jest.Mock) {
 }
 
 let node: HTMLDivElement, root: ReturnType<typeof createRoot>;
-let captured: any = null;
+let harness: any = null;
 function Harness({ accounts, isWatching }: any) {
-  captured = useRatingPrompt({ accounts, isWatching });
-  return <span data-testid="prompt-id">{captured.promptAnime?.id ?? null}</span>;
+  harness = useRatingPrompt({ accounts, isWatching });
+  return (
+    <div>
+      <span data-testid="prompt-id">{harness.promptAnime?.id ?? null}</span>
+      <button data-testid="hide" onClick={harness.hidePrompt}>
+        Hide
+      </button>
+    </div>
+  );
 }
 
 beforeEach(() => {
-  localStorage.clear();
-  jest.useFakeTimers();
+  localStorage.removeItem(SCRUB_KEY);
+  localStorage.removeItem(PROMPTED_KEY);
   node = document.createElement("div");
   root = createRoot(node);
-  captured = null;
+  harness = null;
 });
 afterEach(() => {
   act(() => root.unmount());
-  jest.useRealTimers();
 });
+
+function promptId(): string {
+  return node.querySelector<HTMLElement>('[data-testid="prompt-id"]')
+    ?.textContent ?? "";
+}
 
 test("finds unrated completed entry and returns it as promptAnime", () => {
   const accounts = makeAccounts([
@@ -54,55 +68,42 @@ test("finds unrated completed entry and returns it as promptAnime", () => {
     makeEntry({ id: 2, __score: 0 }),
   ]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("2");
+  expect(promptId()).toBe("2");
 });
 
 test("does not prompt while watching", () => {
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={true} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("");
+  expect(promptId()).toBe("");
   expect(accounts.sync).not.toHaveBeenCalled();
 });
 
 test("does not re-prompt an anime already prompted this cycle", () => {
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("2");
+  expect(promptId()).toBe("2");
   act(() => root.unmount());
-  // Fresh root for the second render; prompted state persists in localStorage.
   node = document.createElement("div");
   root = createRoot(node);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("");
+  expect(promptId()).toBe("");
   expect(accounts.sync).not.toHaveBeenCalled();
 });
 
 test("does not scrub within 12 hours of the last scrub", () => {
-  const now = Date.now();
-  jest.setSystemTime(now);
-  localStorage.setItem("apex_rating_prompt_last_scrub_v1", String(now));
+  localStorage.setItem(SCRUB_KEY, String(Date.now()));
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("");
+  expect(promptId()).toBe("");
 });
 
-test("rateAnime calls sync with the score and clears the prompt", async () => {
+test("rateAnime calls sync with the score and clears the prompt after animation", async () => {
   const sync = jest.fn().mockResolvedValue([]);
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })], sync);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
-  expect(captured.promptAnime?.id).toBe(2);
+  expect(promptId()).toBe("2");
   await act(async () => {
-    await captured.rateAnime(7);
+    await harness.rateAnime(7);
   });
   expect(sync).toHaveBeenCalledWith(
     expect.objectContaining({ id: 2 }),
@@ -111,28 +112,26 @@ test("rateAnime calls sync with the score and clears the prompt", async () => {
     undefined,
     { score: 7 },
   );
-  expect(captured.promptAnime).toBeNull();
-});
+  expect(promptId()).toBe("");
+}, 10000);
 
 test("hides prompt when watching becomes true", () => {
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("2");
+  expect(promptId()).toBe("2");
   act(() => root.render(<Harness accounts={accounts} isWatching={true} />));
-  expect(
-    node.querySelector<HTMLElement>('[data-testid="prompt-id"]')?.textContent,
-  ).toBe("");
+  expect(promptId()).toBe("");
 });
 
 test("hidePrompt clears the prompt without calling sync", () => {
   const sync = jest.fn().mockResolvedValue([]);
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })], sync);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
+  const hide = node.querySelector<HTMLElement>('[data-testid="hide"]');
+  expect(hide).not.toBeNull();
   act(() => {
-    captured.hidePrompt();
+    hide!.click();
   });
-  expect(captured.promptAnime).toBeNull();
+  expect(harness.promptAnime).toBeNull();
   expect(sync).not.toHaveBeenCalled();
 });

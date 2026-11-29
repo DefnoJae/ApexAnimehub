@@ -111,6 +111,9 @@ export function useRatingPrompt({
           score: rating,
         });
       } finally {
+        // Keep the spherical loader visible for a full 3-second revolution
+        // before closing the prompt, even if the sync resolves quickly.
+        await new Promise((resolve) => setTimeout(resolve, 3000));
         setIsSubmitting(false);
         setPromptAnime(null);
       }
