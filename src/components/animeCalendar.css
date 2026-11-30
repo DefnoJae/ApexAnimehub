@@ -397,6 +397,16 @@
   justify-content: space-between;
   margin-bottom: 16px;
 }
+.calendar-month-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.calendar-finale-toggle.is-active {
+  color: #f2ce7c;
+  background: #d8aa4624;
+  border-color: #d8aa4655;
+}
 .calendar-month-navigation h2 {
   font-size: 19px;
   font-weight: 800;

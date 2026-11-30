@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Modal from "react-modal";
-import { ScheduleFinale } from "./ScheduleFinale";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { isScheduleFinale, ScheduleFinale } from "./ScheduleFinale";
+import { ChevronLeft, ChevronRight, Flag, X } from "lucide-react";
 import { CalendarRelease, dateKey, monthGrid } from "../utils/animeSchedule";
 import { getDisplayTitle } from "../utils/schedule";
 export function CalendarMonth({
@@ -36,6 +36,7 @@ export function CalendarMonth({
     day: string;
     release: CalendarRelease;
   } | null>(null);
+  const [finalesOnly, setFinalesOnly] = useState(false);
   const popup = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setExpanded(null);
@@ -76,7 +77,18 @@ export function CalendarMonth({
       if (!wasInert) root?.removeAttribute("inert");
     };
   }, []);
-  const releases = expanded ? entries.get(dateKey(expanded.date)) || [] : [];
+  const visibleEntries = useMemo(() => {
+    if (!finalesOnly) return entries;
+    const filtered = new Map<string, CalendarRelease[]>();
+    entries.forEach((releases, day) => {
+      const finales = releases.filter(isScheduleFinale);
+      if (finales.length) filtered.set(day, finales);
+    });
+    return filtered;
+  }, [entries, finalesOnly]);
+  const releases = expanded
+    ? visibleEntries.get(dateKey(expanded.date)) || []
+    : [];
   return (
     <Modal
       isOpen
@@ -131,13 +143,31 @@ export function CalendarMonth({
               This month
             </button>
           </div>
-          <button
-            className="calendar-icon"
-            aria-label="Close monthly calendar"
-            onClick={onClose}
-          >
-            <X size={23} />
-          </button>
+          <div className="calendar-month-actions">
+            <button
+              className={
+                "calendar-icon calendar-finale-toggle" +
+                (finalesOnly ? " is-active" : "")
+              }
+              aria-label={
+                finalesOnly ? "Show all releases" : "Show only final episodes"
+              }
+              aria-pressed={finalesOnly}
+              title={
+                finalesOnly ? "Show all releases" : "Show only final episodes"
+              }
+              onClick={() => setFinalesOnly((active) => !active)}
+            >
+              <Flag size={20} />
+            </button>
+            <button
+              className="calendar-icon"
+              aria-label="Close monthly calendar"
+              onClick={onClose}
+            >
+              <X size={23} />
+            </button>
+          </div>
         </header>
         {controls}
         <div className="calendar-month-scroll" aria-busy={loading}>
@@ -148,7 +178,7 @@ export function CalendarMonth({
           </div>
           <div className="calendar-month-grid">
             {monthGrid(month).days.map((date) => {
-              const list = entries.get(dateKey(date)) || [],
+              const list = visibleEntries.get(dateKey(date)) || [],
                 art = (
                   hovered?.day === dateKey(date)
                     ? hovered.release
