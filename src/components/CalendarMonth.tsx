@@ -142,8 +142,6 @@ export function CalendarMonth({
             >
               This month
             </button>
-          </div>
-          <div className="calendar-month-actions">
             <button
               className={
                 "calendar-icon calendar-finale-toggle" +
@@ -160,14 +158,14 @@ export function CalendarMonth({
             >
               <Flag size={20} />
             </button>
-            <button
-              className="calendar-icon"
-              aria-label="Close monthly calendar"
-              onClick={onClose}
-            >
-              <X size={23} />
-            </button>
           </div>
+          <button
+            className="calendar-icon"
+            aria-label="Close monthly calendar"
+            onClick={onClose}
+          >
+            <X size={23} />
+          </button>
         </header>
         {controls}
         <div className="calendar-month-scroll" aria-busy={loading}>
