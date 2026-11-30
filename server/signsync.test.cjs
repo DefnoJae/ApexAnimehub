@@ -194,6 +194,85 @@ test("a subtitle track explicitly tagged as a non-English language is excluded",
     global.fetch = before;
   }
 });
+test("a non-English track with no display name is excluded even when the label falls back to English", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const german =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}Ich geh vor\n" +
+    "Dialogue: 0,0:00:14.00,0:00:17.00,Signs,,0,0,0,,Ich bring dich zur Strecke\n" +
+    "Dialogue: 0,0:00:18.00,0:00:21.00,Signs,,0,0,0,,Irgendwer hat mich auf dem Kieker";
+  const english =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}I'm headed out\n" +
+    "Dialogue: 0,0:00:14.00,0:00:17.00,Signs,,0,0,0,,Do They Hate Me?\n" +
+    "Dialogue: 0,0:00:18.00,0:00:21.00,Signs,,0,0,0,,Sports News";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987660 },
+        episodes: { "5": { anidbEid: 306696, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid"))
+      return Response.json([
+        {
+          id: 592667,
+          anidb_eid: 306696,
+          status: "complete",
+          title: "Hana Kimi S01E05 MULTi",
+        },
+      ]);
+    if (u.searchParams.get("show"))
+      return Response.json({
+        files: [
+          {
+            filename: "Hana Kimi S01E05.mkv",
+            attachments: [
+              {
+                id: 3176487,
+                type: "subtitle",
+                info: {
+                  default: true,
+                  forced: false,
+                  format: "ASS",
+                  language_code: "eng",
+                  tracknum: 13,
+                },
+                url: "https://storage.animetosho.net/attachments/001/eng.ass",
+              },
+              {
+                id: 3221244,
+                type: "subtitle",
+                info: {
+                  default: false,
+                  forced: false,
+                  format: "ASS",
+                  language_code: "ger",
+                  tracknum: 18,
+                },
+                url: "https://storage.animetosho.net/attachments/001/ger.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.pathname.endsWith("eng.ass")) return new Response(english);
+    if (u.pathname.endsWith("ger.ass")) return new Response(german);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987660, 5);
+    assert.deepEqual(
+      result.tracks.map((track) => track.id),
+      ["3176487"],
+      "a track tagged German must not become English because its display name is missing",
+    );
+  } finally {
+    global.fetch = before;
+  }
+});
 test("invalid requests fail without contacting providers", async () => {
   let body = "";
   const res = {

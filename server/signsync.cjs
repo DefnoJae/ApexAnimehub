@@ -229,16 +229,18 @@ async function search(id, episode) {
                 season,
               ).slice(0, 8)) {
                 const meta = a.info || {},
-                  label = String(meta.name || meta.title || "English"),
+                  name = String(meta.name || meta.title || ""),
+                  label = name || "English",
                   lang = String(
                     meta.lang || meta.language_code || meta.language || "",
                   ),
                   // Only exclude tracks explicitly tagged as another language.
                   // Fansub releases frequently omit language tags, so an
                   // untagged track is still a candidate; englishScore ranks it.
+                  // A missing display name must not fabricate an "English"
+                  // label that overrules an explicit non-English tag.
                   isNonEnglish = lang && !/^(eng|en|english)$/i.test(lang);
-                if (isNonEnglish && !/\benglish\b/i.test(label))
-                  continue;
+                if (isNonEnglish && !/\benglish\b/i.test(name)) continue;
                 const n = Number(a.id);
                 if (!Number.isSafeInteger(n) || n <= 0) continue;
                 const explicit = /signs?|songs?|lyrics?|karaoke/i.test(label);
