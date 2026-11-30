@@ -111,15 +111,15 @@ test("does not record a scrub while the account list is still hydrating", () => 
   expect(promptId()).toBe("2");
 });
 
-test("does not scrub within 2 hours of the last scrub", () => {
+test("does not scrub within 1 hour of the last scrub", () => {
   localStorage.setItem(SCRUB_KEY, String(Date.now()));
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
   expect(promptId()).toBe("");
 });
 
-test("scrubs again once 2 hours have passed", () => {
-  localStorage.setItem(SCRUB_KEY, String(Date.now() - (2 * 60 * 60 * 1000 + 1000)));
+test("scrubs again once 1 hour have passed", () => {
+  localStorage.setItem(SCRUB_KEY, String(Date.now() - (60 * 60 * 1000 + 1000)));
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
   expect(promptId()).toBe("2");
@@ -134,7 +134,7 @@ test("shows the next prompt when the cooldown expires without a refresh", () => 
   jest.setSystemTime(new Date("2026-11-29T12:00:00Z"));
   localStorage.setItem(
     SCRUB_KEY,
-    String(Date.now() - (2 * 60 * 60 * 1000 - 5 * 60 * 1000)),
+    String(Date.now() - (60 * 60 * 1000 - 5 * 60 * 1000)),
   );
   const accounts = makeAccounts([makeEntry({ id: 2, __score: 0 })]);
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
@@ -146,7 +146,7 @@ test("shows the next prompt when the cooldown expires without a refresh", () => 
   expect(promptId()).toBe("2");
 });
 
-test("re-checks after 2 hours when the page becomes visible", () => {
+test("re-checks after 1 hour when the page becomes visible", () => {
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
     get: () => "visible",
@@ -156,7 +156,7 @@ test("re-checks after 2 hours when the page becomes visible", () => {
   act(() => root.render(<Harness accounts={accounts} isWatching={false} />));
   expect(promptId()).toBe("");
 
-  localStorage.setItem(SCRUB_KEY, String(Date.now() - (2 * 60 * 60 * 1000 + 1000)));
+  localStorage.setItem(SCRUB_KEY, String(Date.now() - (60 * 60 * 1000 + 1000)));
   act(() => {
     document.dispatchEvent(new Event("visibilitychange"));
   });
@@ -180,7 +180,7 @@ test("dismissing a prompt skips that anime and picks another later", () => {
   expect(promptId()).toBe("3");
 });
 
-test("no new prompt within 2 hours of a dismissal, even after refresh", () => {
+test("no new prompt within 1 hour of a dismissal, even after refresh", () => {
   const accounts = makeAccounts([
     makeEntry({ id: 2, __score: 0 }),
     makeEntry({ id: 3, __score: 0 }),

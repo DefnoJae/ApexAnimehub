@@ -6,7 +6,7 @@ type Accounts = ReturnType<typeof useAccounts>;
 
 export const SCRUB_KEY = "apex_rating_prompt_last_scrub_v1";
 export const PROMPTED_KEY = "apex_rating_prompt_prompted_v1";
-const SCRUB_INTERVAL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const SCRUB_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 const POLL_INTERVAL_MS = 30 * 60 * 1000; // re-check every 30 minutes
 const LOADER_MS = 3000; // one full spherical revolution
 
@@ -63,7 +63,7 @@ export function useRatingPrompt({
 
   // useAccounts hydrates the cached list asynchronously. Wait for that to
   // settle so a first scrub never records "no candidates" against an empty
-  // list and blocks prompts for a full 2 hours.
+  // list and blocks prompts for a full 1 hour.
   const ready =
     !accounts.checking &&
     !accounts.libraryLoading &&
@@ -94,7 +94,7 @@ export function useRatingPrompt({
       return;
     }
     setPromptAnime(candidate);
-    // The scrub time gates every prompt for 2 hours. Rating or dismissing
+    // The scrub time gates every prompt for 1 hour. Rating or dismissing
     // also records the anime so a later scrub picks a different one.
     writeStorage(SCRUB_KEY, String(now));
   }, [isWatching, ready, hasEntries, isSubmitting, findUnratedCompleted]);
