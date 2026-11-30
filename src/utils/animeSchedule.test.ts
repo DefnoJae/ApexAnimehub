@@ -79,9 +79,60 @@ test("filters by language, format and stable IDs in either library provider", ()
     ),
   ).toHaveLength(0);
 });
+test("batches schedule pages into one AniList request", async () => {
+  (fetchAnilist as jest.Mock).mockResolvedValueOnce({
+    p1: {
+      pageInfo: { hasNextPage: true },
+      airingSchedules: [
+        {
+          id: 201,
+          episode: 1,
+          airingAt: +new Date(2026, 10, 17) / 1000,
+          media: { id: 21, title: { english: "First" } },
+        },
+      ],
+    },
+    p2: {
+      pageInfo: { hasNextPage: true },
+      airingSchedules: [
+        {
+          id: 202,
+          episode: 2,
+          airingAt: +new Date(2026, 10, 18) / 1000,
+          media: { id: 22, title: { english: "Second" } },
+        },
+      ],
+    },
+    p3: {
+      pageInfo: { hasNextPage: false },
+      airingSchedules: [
+        {
+          id: 203,
+          episode: 3,
+          airingAt: +new Date(2026, 10, 19) / 1000,
+          media: { id: 23, title: { english: "Third" } },
+        },
+      ],
+    },
+  });
+  const result = await fetchCalendarRange(
+    new Date(2026, 10, 16),
+    new Date(2026, 10, 23),
+    "sub",
+    new AbortController().signal,
+  );
+  expect(result.entries.map((entry) => entry.key)).toEqual([
+    "sub:201",
+    "sub:202",
+    "sub:203",
+  ]);
+  expect(result.warnings).toEqual([]);
+  expect(fetchAnilist).toHaveBeenCalledTimes(1);
+});
+
 test("loads sub pages and dub releases independently and enriches missing AniList IDs by MAL ID", async () => {
   (fetchAnilist as jest.Mock).mockImplementation(
-    async (query: string, vars: { page: number }) =>
+    async (query: string) =>
       query.includes("CalendarMetadata")
         ? {
             Page: {
@@ -97,23 +148,24 @@ test("loads sub pages and dub releases independently and enriches missing AniLis
             },
           }
         : {
-            Page: {
-              pageInfo: { hasNextPage: vars.page === 1 },
-              airingSchedules:
-                vars.page === 1
-                  ? [
-                      {
-                        id: 123,
-                        episode: 3,
-                        airingAt: +new Date(2026, 10, 11) / 1000,
-                        media: {
-                          id: 11,
-                          title: { english: "Sub title" },
-                          format: "TV",
-                        },
-                      },
-                    ]
-                  : [],
+            p1: {
+              pageInfo: { hasNextPage: true },
+              airingSchedules: [
+                {
+                  id: 123,
+                  episode: 3,
+                  airingAt: +new Date(2026, 10, 11) / 1000,
+                  media: {
+                    id: 11,
+                    title: { english: "Sub title" },
+                    format: "TV",
+                  },
+                },
+              ],
+            },
+            p2: {
+              pageInfo: { hasNextPage: false },
+              airingSchedules: [],
             },
           },
   );
@@ -136,6 +188,7 @@ test("loads sub pages and dub releases independently and enriches missing AniLis
     new AbortController().signal,
   );
   expect(result.entries).toHaveLength(2);
+  expect(result.warnings).toEqual([]);
   expect(result.entries.find((item) => item.language === "dub")?.anime.id).toBe(
     22,
   );
@@ -143,7 +196,7 @@ test("loads sub pages and dub releases independently and enriches missing AniLis
     (fetchAnilist as jest.Mock).mock.calls.filter(([query]) =>
       query.includes("CalendarSchedule"),
     ),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
   (fetchDubRange as jest.Mock).mockRejectedValue(new Error("Offline"));
   const partial = await fetchCalendarRange(
     new Date(2026, 10, 8),

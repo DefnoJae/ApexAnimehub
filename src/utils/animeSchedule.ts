@@ -244,49 +244,75 @@ async function subRange(
     return { ...saved, warning: "" };
   const entries: CalendarRelease[] = [];
   try {
+    const batchSize = 12,
+      maxPages = 60;
     let page = 1,
       more = true;
     while (more) {
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      const data = await fetchAnilist<{
-        Page: {
-          pageInfo: { hasNextPage: boolean };
-          airingSchedules: Array<{
-            id: number;
-            episode: number;
-            airingAt: number;
-            media: CalendarAnime;
-          }>;
-        };
-      }>(
-        `query CalendarSchedule($page:Int,$since:Int,$until:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$since,airingAt_lesser:$until,sort:TIME){id episode airingAt media{${fields}}}}}`,
+      const batch: number[] = [];
+      for (
+        let current = page;
+        current < page + batchSize && current <= maxPages;
+        current++
+      )
+        batch.push(current);
+      const aliases = batch
+        .map(
+          (current) =>
+            `p${current}: Page(page:${current},perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$since,airingAt_lesser:$until,sort:TIME){id episode airingAt media{${fields}}}}`,
+        )
+        .join(" ");
+      const data = await fetchAnilist<
+        Record<
+          string,
+          {
+            pageInfo: { hasNextPage: boolean };
+            airingSchedules: Array<{
+              id: number;
+              episode: number;
+              airingAt: number;
+              media: CalendarAnime;
+            }>;
+          }
+        >
+      >(
+        `query CalendarSchedule($since:Int,$until:Int){${aliases}}`,
         {
-          page,
           since: Math.floor(+start / 1000) - 1,
           until: Math.floor(+end / 1000),
         },
         signal,
       );
-      for (const item of data.Page.airingSchedules) {
-        if (item.media?.id) rememberAnime(item.media);
-        if (
-          item.media?.id &&
-          !item.media.isAdult &&
-          item.episode > 0 &&
-          Number.isFinite(item.airingAt)
-        )
-          entries.push({
-            key: `sub:${item.id}`,
-            anime: item.media,
-            episode: item.episode,
-            at: item.airingAt * 1000,
-            language: "sub",
-          });
+      more = false;
+      for (const current of batch) {
+        const result = data["p" + current];
+        if (!result) break;
+        for (const item of result.airingSchedules) {
+          if (item.media?.id) rememberAnime(item.media);
+          if (
+            item.media?.id &&
+            !item.media.isAdult &&
+            item.episode > 0 &&
+            Number.isFinite(item.airingAt)
+          )
+            entries.push({
+              key: `sub:${item.id}`,
+              anime: item.media,
+              episode: item.episode,
+              at: item.airingAt * 1000,
+              language: "sub",
+            });
+        }
+        if (!result.pageInfo.hasNextPage) {
+          more = false;
+          break;
+        }
+        more = true;
+        if (current === maxPages)
+          throw new Error("The schedule is too large to load completely.");
       }
-      more = data.Page.pageInfo.hasNextPage;
-      if (more && page >= 60)
-        throw new Error("The schedule is too large to load completely.");
-      page++;
+      page += batchSize;
     }
     const value = { entries, updatedAt: Date.now() };
     if (subCache.size >= 8) subCache.delete(subCache.keys().next().value!);
