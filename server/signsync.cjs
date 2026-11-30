@@ -243,7 +243,12 @@ async function search(id, episode) {
                 if (isNonEnglish && !/\benglish\b/i.test(name)) continue;
                 const n = Number(a.id);
                 if (!Number.isSafeInteger(n) || n <= 0) continue;
-                const explicit = /signs?|songs?|lyrics?|karaoke/i.test(label);
+                // Treat forced tracks as explicit so all their dialogue becomes
+                // cues (SeaSubs injects the full forced track, including forced
+                // subtitles at timestamps where no sign-style text exists).
+                const explicit =
+                  /signs?|songs?|lyrics?|karaoke|forced/i.test(label) ||
+                  meta.forced === true;
                 const type = String(
                   meta.codec || meta.format || "ass",
                 ).toLowerCase();

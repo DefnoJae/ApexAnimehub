@@ -273,6 +273,86 @@ test("a non-English track with no display name is excluded even when the label f
     global.fetch = before;
   }
 });
+test("a forced English track yields all its dialogue as cues, including forced signs at non-sign timestamps", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const englishDefault =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}I'm headed out\n";
+  const englishForced =
+    header +
+    "Dialogue: 0,0:07:11.94,0:07:14.69,Default,,0,0,0,,Osaka High School Student Dormitory\n" +
+    "Dialogue: 0,0:07:14.69,0:07:17.69,Default,,0,0,0,,Do They Hate Me?\n";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987661 },
+        episodes: { "5": { anidbEid: 306696, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid"))
+      return Response.json([
+        {
+          id: 592667,
+          anidb_eid: 306696,
+          status: "complete",
+          title: "Hana Kimi S01E05 MULTi",
+        },
+      ]);
+    if (u.searchParams.get("show"))
+      return Response.json({
+        files: [
+          {
+            filename: "Hana Kimi S01E05.mkv",
+            attachments: [
+              {
+                id: 3176487,
+                type: "subtitle",
+                info: {
+                  default: true,
+                  forced: false,
+                  format: "ASS",
+                  language_code: "eng",
+                  tracknum: 13,
+                },
+                url: "https://storage.animetosho.net/attachments/001/eng.ass",
+              },
+              {
+                id: 3236061,
+                type: "subtitle",
+                info: {
+                  default: false,
+                  forced: true,
+                  format: "ASS",
+                  language_code: "eng",
+                  name: "Forced",
+                  tracknum: 12,
+                },
+                url: "https://storage.animetosho.net/attachments/001/forced.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.pathname.endsWith("eng.ass")) return new Response(englishDefault);
+    if (u.pathname.endsWith("forced.ass")) return new Response(englishForced);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987661, 5);
+    const forcedTrack = result.tracks.find((track) => track.id === "3236061");
+    assert.ok(forcedTrack, "forced English track should be included");
+    assert.ok(
+      forcedTrack.cues.some(
+        (cue) => cue.start >= 431 && cue.start <= 435 && /Dormitory/.test(cue.text),
+      ),
+      "forced track should include dialogue at ~7:14",
+    );
+  } finally {
+    global.fetch = before;
+  }
+});
 test("invalid requests fail without contacting providers", async () => {
   let body = "";
   const res = {
