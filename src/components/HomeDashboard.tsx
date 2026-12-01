@@ -122,7 +122,7 @@ export function FloatingNavigation({
           onView("all");
         }}
       >
-        <img src="/apex-logo.png" alt="" width="38" height="38" />
+        <img src="/apex-logo-christmas.png" alt="" width="38" height="38" />
       </a>
       <span className="nav-divider" />
       {[
