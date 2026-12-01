@@ -234,6 +234,32 @@ test("reopening starts at the oldest remaining unseen entry without waiting for 
   expect(trigger.className).not.toContain("has-new");
 });
 
+test("the overlay refresh button refetches activity without closing the overlay", async () => {
+  (fetchFollowingStories as jest.Mock).mockClear();
+  (fetchFollowingStories as jest.Mock).mockResolvedValue({
+    groups,
+    at: Date.now(),
+  });
+  await act(async () =>
+    root.render(
+      <FollowingStories identity="refresh" connected onConnect={jest.fn()} />,
+    ),
+  );
+  act(() =>
+    host
+      .querySelector<HTMLButtonElement>(".following-stories-trigger")!
+      .click(),
+  );
+  expect(fetchFollowingStories).toHaveBeenCalledTimes(1);
+  const refresh = document.querySelector<HTMLButtonElement>(
+    '[aria-label="Refresh following activity"]',
+  );
+  expect(refresh).not.toBeNull();
+  await act(async () => refresh!.click());
+  expect(fetchFollowingStories).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+});
+
 test("Following Stories polls every fifteen minutes", () => {
   const spy = jest.spyOn(window, "setInterval");
   try {

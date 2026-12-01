@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Pause, Play, Star, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  RefreshCw,
+  Star,
+  X,
+} from "lucide-react";
 import {
   activityAge,
   activityLabel,
@@ -169,10 +177,7 @@ export function FollowingStories({
             error={error}
             warning={warning}
             connected={connected}
-            reload={() => {
-              setOpen(false);
-              setRetry((value) => value + 1);
-            }}
+            reload={() => setRetry((value) => value + 1)}
             onConnect={() => {
               setOpen(false);
               onConnect();
@@ -245,6 +250,15 @@ export function StoryViewer({
       setInitialized(true);
     }
   }, [groups, seen, initialized]);
+  const activityCount = group?.activities.length ?? 0;
+  useEffect(() => {
+    if (!groups.length) return;
+    setUserIndex((current) => Math.min(current, groups.length - 1));
+  }, [groups.length]);
+  useEffect(() => {
+    if (!activityCount) return;
+    setIndex((current) => Math.min(current, activityCount - 1));
+  }, [activityCount]);
   const advance = (direction: number) => {
     if (!activity || !group) return;
     let next: { userIndex: number; index: number } | undefined;
@@ -394,13 +408,33 @@ export function StoryViewer({
             anime activity
           </p>
         </div>
-        <button
-          ref={closeButton}
-          aria-label="Close following activity"
-          onClick={onClose}
-        >
-          <X size={25} />
-        </button>
+        <div className="following-story-actions">
+          {connected && (
+            <button
+              type="button"
+              className="following-story-refresh"
+              aria-label="Refresh following activity"
+              title="Refresh activity"
+              onClick={reload}
+              disabled={loading}
+              aria-busy={loading}
+            >
+              <RefreshCw
+                size={20}
+                className={loading ? "is-spinning" : undefined}
+              />
+            </button>
+          )}
+          <button
+            type="button"
+            className="following-story-close"
+            ref={closeButton}
+            aria-label="Close following activity"
+            onClick={onClose}
+          >
+            <X size={25} />
+          </button>
+        </div>
       </header>
       {!connected ? (
         <div className="story-state">

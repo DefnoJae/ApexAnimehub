@@ -68,11 +68,30 @@
   font-size: 12px;
   margin: 4px 0;
 }
-.following-story-heading > button {
+.following-story-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.following-story-actions > button {
   width: 40px;
   height: 40px;
+}
+.following-story-close {
   border: 0;
   background: transparent;
+}
+.following-story-refresh:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.following-story-refresh svg.is-spinning {
+  animation: story-refresh-spin 0.8s linear infinite;
+}
+@keyframes story-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .story-people {
   display: flex;
@@ -417,6 +436,9 @@
   .following-stories-trigger,
   .story-previews > button {
     transition: none;
+  }
+  .following-story-refresh svg.is-spinning {
+    animation: none;
   }
 }
 
