@@ -511,12 +511,26 @@ input:focus-visible {
   background: transparent;
   color: #eee6ff;
   font-size: 12px;
+  white-space: nowrap;
   border-radius: 8px;
   cursor: pointer;
 }
 .status-popover button:hover,
 .status-popover button:focus {
   background: #b381ff30;
+}
+.status-popover-divider {
+  display: block;
+  height: 1px;
+  margin: 4px 6px;
+  background: #ffffff1f;
+}
+.status-popover .status-popover-remove {
+  color: #ff9a9a;
+}
+.status-popover .status-popover-remove:hover,
+.status-popover .status-popover-remove:focus {
+  background: #ef444433;
 }
 .quick-notice {
   position: absolute;

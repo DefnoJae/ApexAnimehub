@@ -14,6 +14,7 @@ import {
   Plus,
   Search,
   Settings,
+  Trash2,
   X,
 } from "lucide-react";
 import { fetchAnilist } from "../utils/anilist";
@@ -252,6 +253,14 @@ export function QuickList({
         : "Open notifications for details",
     );
   };
+  const remove = async () => {
+    setOpen(false);
+    setNotice("Removing…");
+    const removed = await accounts.remove(anime);
+    setNotice(
+      removed ? "Removed" : "Open notifications for details",
+    );
+  };
   return (
     <div
       ref={container}
@@ -297,6 +306,18 @@ export function QuickList({
               <ChevronRight size={13} />
             </button>
           ))}
+          {currentStatus && (
+            <>
+              <span className="status-popover-divider" aria-hidden="true" />
+              <button
+                className="status-popover-remove"
+                onClick={() => void remove()}
+              >
+                Remove from list
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
         </div>
       )}
       {notice && (
