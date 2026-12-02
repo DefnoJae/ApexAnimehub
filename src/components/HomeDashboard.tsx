@@ -10,7 +10,6 @@ import {
   Bookmark,
   Pause,
   MinusCircle,
-  Pencil,
   Play,
   Plus,
   Search,
@@ -42,7 +41,6 @@ import { sectionPaths } from "../hooks/usePageRoute";
 import { RatingPills } from "./RatingPills";
 import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
-import { EntryDialog } from "./ListEntryEditor";
 import {
   fetchEpisodeMetadata,
   EpisodeMetadata,
@@ -206,7 +204,6 @@ export function QuickList({
   planning?: boolean;
 }) {
   const [open, setOpen] = useState(false),
-    [editing, setEditing] = useState(false),
     [notice, setNotice] = useState("");
   const currentStatus = accounts.getListStatus?.(anime);
   const StatusIcon = currentStatus
@@ -313,16 +310,6 @@ export function QuickList({
             <>
               <span className="status-popover-divider" aria-hidden="true" />
               <button
-                className="status-popover-edit"
-                onClick={() => {
-                  setOpen(false);
-                  setEditing(true);
-                }}
-              >
-                Edit
-                <Pencil size={13} />
-              </button>
-              <button
                 className="status-popover-remove"
                 onClick={() => void remove()}
               >
@@ -337,18 +324,6 @@ export function QuickList({
         <span className="quick-notice" role="status">
           {notice}
         </span>
-      )}
-      {editing && (
-        <EntryDialog
-          anime={anime}
-          accounts={accounts}
-          onClose={() => {
-            setEditing(false);
-            container.current
-              ?.querySelector<HTMLButtonElement>("button")
-              ?.focus();
-          }}
-        />
       )}
     </div>
   );
