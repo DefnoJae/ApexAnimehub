@@ -244,6 +244,29 @@ test("quick status menu hides remove for an anime that is not on a list", () => 
     ),
   ).toBe(false);
 });
+test("quick status menu opens the entry editor from the edit option", async () => {
+  const accounts = {
+    ...fakeAccounts(),
+    connected: { anilist: false, mal: false },
+    libraryEntries: [],
+    getListStatus: jest.fn().mockReturnValue("watching"),
+    record: jest.fn(),
+  } as unknown as ReturnType<typeof useAccounts>;
+  act(() => root.render(<QuickList anime={anime} accounts={accounts} />));
+  act(() =>
+    (node.querySelector("[aria-expanded]") as HTMLButtonElement).click(),
+  );
+  const editButton = Array.from(node.querySelectorAll("button")).find(
+    (button) => button.textContent === "Edit",
+  );
+  expect(editButton).toBeTruthy();
+  expect(editButton!.querySelector("svg")).not.toBeNull();
+  await act(async () => {
+    editButton!.click();
+  });
+  expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(document.body.textContent).toContain("Edit your entry");
+});
 test("continue watching shows actual playback progress and routes resume to the saved episode", async () => {
   (fetchVerifiedHeroLogo as jest.Mock).mockResolvedValue("https://image.tmdb.org/t/p/original/logo.png");
   const select = jest.fn(),

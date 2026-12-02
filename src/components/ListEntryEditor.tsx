@@ -86,7 +86,7 @@ export function ListEntryEditor({
     </>
   );
 }
-function EntryDialog({
+export function EntryDialog({
   anime,
   accounts,
   onClose,

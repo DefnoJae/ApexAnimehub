@@ -525,6 +525,9 @@ input:focus-visible {
   margin: 4px 6px;
   background: #ffffff1f;
 }
+.status-popover .status-popover-edit {
+  color: #dcccff;
+}
 .status-popover .status-popover-remove {
   color: #ff9a9a;
 }
