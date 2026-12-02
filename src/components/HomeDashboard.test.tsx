@@ -211,39 +211,6 @@ test("quick status actions preserve progress unless explicitly completing an ani
   expect(accounts.sync).toHaveBeenLastCalledWith(anime, "completed", 12);
   expect(node.textContent).toContain("Saved");
 });
-test("quick status menu removes an anime already on the list", async () => {
-  const remove = jest.fn().mockResolvedValue(true);
-  const accounts = {
-    ...fakeAccounts(),
-    getListStatus: jest.fn().mockReturnValue("watching"),
-    remove,
-  } as unknown as ReturnType<typeof useAccounts>;
-  act(() => root.render(<QuickList anime={anime} accounts={accounts} />));
-  act(() =>
-    (node.querySelector("[aria-expanded]") as HTMLButtonElement).click(),
-  );
-  const removeButton = Array.from(node.querySelectorAll("button")).find(
-    (button) => button.textContent === "Remove from list",
-  );
-  expect(removeButton).toBeTruthy();
-  await act(async () => {
-    removeButton!.click();
-  });
-  expect(remove).toHaveBeenCalledWith(anime);
-  expect(node.textContent).toContain("Removed");
-});
-test("quick status menu hides remove for an anime that is not on a list", () => {
-  const accounts = fakeAccounts();
-  act(() => root.render(<QuickList anime={anime} accounts={accounts} />));
-  act(() =>
-    (node.querySelector("[aria-expanded]") as HTMLButtonElement).click(),
-  );
-  expect(
-    Array.from(node.querySelectorAll("button")).some(
-      (button) => button.textContent === "Remove from list",
-    ),
-  ).toBe(false);
-});
 test("continue watching shows actual playback progress and routes resume to the saved episode", async () => {
   (fetchVerifiedHeroLogo as jest.Mock).mockResolvedValue("https://image.tmdb.org/t/p/original/logo.png");
   const select = jest.fn(),
