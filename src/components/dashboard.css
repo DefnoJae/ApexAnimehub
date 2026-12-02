@@ -2436,7 +2436,7 @@ input:focus-visible {
   color: #fff;
 }
 
-.random-picker-btn-later {
+.random-picker-btn-later.is-saved {
   color: #4ade80;
 }
 

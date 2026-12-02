@@ -97,12 +97,14 @@ test("settles on a pick from the list after the spin", () => {
   advance(SPIN_DURATION_MS + 200);
   const title = host.querySelector<HTMLElement>(".random-picker-title")?.textContent;
   expect(title).not.toBe("—");
-  act(() => {
-    host.querySelector<HTMLElement>(".random-picker-btn-later")!.click();
-  });
+  const later = host.querySelector<HTMLElement>(".random-picker-btn-later")!;
+  expect(later.className).not.toContain("is-saved");
+  act(() => later.click());
   const stored = JSON.parse(localStorage.getItem("apex_watch_later_v1") || "[]");
   expect(stored).toHaveLength(1);
   expect(base.map((item) => item.id)).toContain(stored[0].id);
+  expect(host.querySelector(".random-picker-modal")).not.toBeNull();
+  expect(later.className).toContain("is-saved");
 });
 
 test("shows the format, year and scaled score in the metadata row", () => {
@@ -276,6 +278,7 @@ test("Later adds the selected anime to watch later without removing an existing 
   const stored = JSON.parse(localStorage.getItem("apex_watch_later_v1") || "[]");
   expect(stored).toHaveLength(1);
   expect(stored[0].id).toBe(11);
+  expect(host.querySelector(".random-picker-modal")).not.toBeNull();
 });
 
 test("settles on the only entry when the list has one item", () => {

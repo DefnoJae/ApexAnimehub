@@ -46,6 +46,7 @@ export function RandomAnimePicker({
   const [selected, setSelected] = useState<LibraryAnime | null>(null);
   const [spinIndex, setSpinIndex] = useState(0);
   const [dub, setDub] = useState(false);
+  const [savedLater, setSavedLater] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -69,6 +70,7 @@ export function RandomAnimePicker({
 
   const settle = useCallback(() => {
     setSelected(pickRandom());
+    setSavedLater(false);
     setSpinning(false);
     timerRef.current = null;
   }, [pickRandom]);
@@ -82,6 +84,7 @@ export function RandomAnimePicker({
     }
     setSpinning(true);
     setSelected(null);
+    setSavedLater(false);
     let remaining = SPIN_DURATION_MS;
     let lastIndex = -1;
     const tick = () => {
@@ -154,9 +157,8 @@ export function RandomAnimePicker({
 
   const saveForLater = () => {
     if (!selected || spinning) return;
-    skipFocusRestoreRef.current = true;
     if (!isInWatchLater(selected)) toggleWatchLater(selected);
-    close(false);
+    setSavedLater(true);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -282,7 +284,7 @@ export function RandomAnimePicker({
         <div className="random-picker-actions">
           <button
             type="button"
-            className="random-picker-btn random-picker-btn-later"
+            className={"random-picker-btn random-picker-btn-later" + (savedLater ? " is-saved" : "")}
             disabled={!selected || spinning}
             onClick={saveForLater}
           >
