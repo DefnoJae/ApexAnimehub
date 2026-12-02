@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dice5, Info, Play, X } from "lucide-react";
+import { Clock, Dice5, Info, X } from "lucide-react";
 import type { LibraryAnime } from "../hooks/useLibrary";
 import { getDubIndex } from "../utils/animeMetadata";
 import { getDisplayTitle } from "../utils/schedule";
+import { isInWatchLater, toggleWatchLater } from "../utils/watchLater";
 
 interface RandomAnimePickerProps {
   anime: LibraryAnime[];
   open: boolean;
-  onPlay: (anime: LibraryAnime) => void;
+  onPlay?: (anime: LibraryAnime) => void;
   onSelect: (anime: LibraryAnime) => void;
   onClose: () => void;
 }
@@ -151,6 +152,13 @@ export function RandomAnimePicker({
     close(false);
   };
 
+  const saveForLater = () => {
+    if (!selected || spinning) return;
+    skipFocusRestoreRef.current = true;
+    if (!isInWatchLater(selected)) toggleWatchLater(selected);
+    close(false);
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -274,11 +282,11 @@ export function RandomAnimePicker({
         <div className="random-picker-actions">
           <button
             type="button"
-            className="random-picker-btn random-picker-btn-play"
+            className="random-picker-btn random-picker-btn-later"
             disabled={!selected || spinning}
-            onClick={() => choose(onPlay)}
+            onClick={saveForLater}
           >
-            <Play size={16} /> Play
+            <Clock size={16} /> Later
           </button>
           <button
             type="button"

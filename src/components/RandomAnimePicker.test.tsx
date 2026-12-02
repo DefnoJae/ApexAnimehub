@@ -93,15 +93,16 @@ test("cycles posters during the spin", () => {
 
 test("settles on a pick from the list after the spin", () => {
   jest.useFakeTimers();
-  const { onPlay } = renderPicker();
+  renderPicker();
   advance(SPIN_DURATION_MS + 200);
   const title = host.querySelector<HTMLElement>(".random-picker-title")?.textContent;
   expect(title).not.toBe("—");
   act(() => {
-    host.querySelector<HTMLElement>(".random-picker-btn-play")!.click();
+    host.querySelector<HTMLElement>(".random-picker-btn-later")!.click();
   });
-  expect(onPlay).toHaveBeenCalledTimes(1);
-  expect(base.map((item) => item.id)).toContain(onPlay.mock.calls[0][0].id);
+  const stored = JSON.parse(localStorage.getItem("apex_watch_later_v1") || "[]");
+  expect(stored).toHaveLength(1);
+  expect(base.map((item) => item.id)).toContain(stored[0].id);
 });
 
 test("shows the format, year and scaled score in the metadata row", () => {
@@ -254,6 +255,27 @@ test("uses the picked poster as the blurred glow source", async () => {
   const glow = host.querySelector<HTMLElement>(".random-picker-poster-glow")!;
   expect(glow.style.backgroundImage).toBe("url(https://example.com/glow.jpg)");
   expect(glow.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("Later adds the selected anime to watch later without removing an existing entry", () => {
+  jest.useFakeTimers();
+  const item: LibraryAnime = {
+    id: 11,
+    title: { english: "Only Pick" },
+    coverImage: { extraLarge: "https://example.com/only.jpg" },
+  };
+  localStorage.setItem(
+    "apex_watch_later_v1",
+    JSON.stringify([{ ...item, addedAt: 1 }]),
+  );
+  renderPicker({ anime: [item] });
+  advance(SPIN_DURATION_MS + 200);
+  act(() => {
+    host.querySelector<HTMLElement>(".random-picker-btn-later")!.click();
+  });
+  const stored = JSON.parse(localStorage.getItem("apex_watch_later_v1") || "[]");
+  expect(stored).toHaveLength(1);
+  expect(stored[0].id).toBe(11);
 });
 
 test("settles on the only entry when the list has one item", () => {

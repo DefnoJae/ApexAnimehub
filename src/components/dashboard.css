@@ -2419,24 +2419,28 @@ input:focus-visible {
   transform: translateY(-2px);
 }
 
-.random-picker-btn-play {
+.random-picker-btn-details {
   background: #fff;
   border: 1px solid #fff;
   color: #16121d;
 }
 
-.random-picker-btn-play:hover:not(:disabled) {
+.random-picker-btn-details:hover:not(:disabled) {
   background: #dcccff;
 }
 
-.random-picker-btn-details,
+.random-picker-btn-later,
 .random-picker-btn-again {
   background: #ffffff0d;
   border: 1px solid #ffffff24;
   color: #fff;
 }
 
-.random-picker-btn-details:hover:not(:disabled),
+.random-picker-btn-later {
+  color: #4ade80;
+}
+
+.random-picker-btn-later:hover:not(:disabled),
 .random-picker-btn-again:hover:not(:disabled) {
   background: #8b5cf64d;
 }
