@@ -330,6 +330,17 @@ test("related tab expands franchise relations from direct neighbours", async () 
             title: { english: "Cameo" },
           },
         },
+        {
+          relationType: "SIDE_STORY",
+          node: {
+            id: 8,
+            type: "ANIME",
+            title: { english: "Side Story OVA" },
+            seasonYear: 2022,
+            format: "TV",
+            episodes: 1,
+          },
+        },
       ],
     },
   };
@@ -362,10 +373,11 @@ test("related tab expands franchise relations from direct neighbours", async () 
   expect(panel?.textContent).toContain("Season Three");
   expect(panel?.textContent).toContain("Franchise Movie");
   expect(panel?.textContent).not.toContain("Cameo");
+  expect(panel?.textContent).not.toContain("Side Story OVA");
   expect(node.querySelector("#detail-tab-related")?.textContent).toContain("3");
   expect(fetchAnilist).toHaveBeenCalledWith(
     expect.stringContaining("RelatedAnime"),
-    { ids: [2] },
+    { ids: [2, 8] },
     expect.any(AbortSignal),
   );
 });

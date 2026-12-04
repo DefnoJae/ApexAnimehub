@@ -137,9 +137,13 @@ export function AnimeDetails({
     null,
   );
   const attemptedRelated = useRef(new Set<number>());
-  const directRelated = useMemo(
-    () => relevantRelations(anime.relations?.edges),
+  const seedRelated = useMemo(
+    () => anime.relations?.edges || [],
     [anime.relations],
+  );
+  const directRelated = useMemo(
+    () => relevantRelations(seedRelated),
+    [seedRelated],
   );
   const related =
     expandedRelated?.id === anime.id ? expandedRelated.edges : directRelated;
@@ -174,12 +178,12 @@ export function AnimeDetails({
   const relatedAbort = useRef<AbortController | null>(null);
   useEffect(() => {
     if (tab !== "related" || expandedRelated?.id === anime.id) return;
-    if (!directRelated.length || attemptedRelated.current.has(anime.id)) return;
+    if (!seedRelated.length || attemptedRelated.current.has(anime.id)) return;
     attemptedRelated.current.add(anime.id);
     const controller = new AbortController();
     relatedAbort.current = controller;
     setRelatedLoadingFor(anime.id);
-    void expandRelatedAnime(anime.id, directRelated, controller.signal)
+    void expandRelatedAnime(anime.id, seedRelated, controller.signal)
       .then((edges) => {
         if (!controller.signal.aborted)
           setExpandedRelated({ id: anime.id, edges });
@@ -193,7 +197,7 @@ export function AnimeDetails({
             current === anime.id ? null : current,
           );
       });
-  }, [tab, anime.id, directRelated, expandedRelated]);
+  }, [tab, anime.id, seedRelated, expandedRelated]);
   useEffect(() => () => relatedAbort.current?.abort(), [anime.id]);
   const hasDub = providerHasDub || (indexedDubId !== null && indexedDubId === anime.idMal);
   const audio = hasDub ? preferredAudio : "sub";
@@ -563,7 +567,7 @@ export function AnimeDetails({
                 : recommendations.length) && (
                 <p>
                   {tab === "related"
-                    ? "No related anime available."
+                    ? "No verified sequels, prequels, or movies available."
                     : "No recommendations available for this anime yet."}
                 </p>
               )}
