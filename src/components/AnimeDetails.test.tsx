@@ -10,8 +10,13 @@ import {
 import { fetchEpisodeMetadata } from "../utils/episodeMetadata";
 import { fetchEpisodeAvailability } from "../utils/episodeAvailability";
 import { getDubIndex } from "../utils/animeMetadata";
+import { fetchAnilist } from "../utils/anilist";
 import type { useAccounts } from "../hooks/useAccounts";
 jest.mock("../utils/episodeAvailability");
+jest.mock("../utils/anilist", () => ({
+  ...jest.requireActual("../utils/anilist"),
+  fetchAnilist: jest.fn(),
+}));
 jest.mock("../utils/animeMetadata", () => ({
   ...jest.requireActual("../utils/animeMetadata"),
   getDubIndex: jest.fn().mockResolvedValue({ dubbed: [], partial: [] }),
@@ -37,6 +42,8 @@ beforeEach(() => {
   (getDubIndex as jest.Mock).mockResolvedValue({ dubbed: [], partial: [] });
   (fetchEpisodeMetadata as jest.Mock).mockResolvedValue({});
   (fetchEpisodeAvailability as jest.Mock).mockResolvedValue({ sub: [1], dub: [] });
+  (fetchAnilist as jest.Mock).mockReset();
+  (fetchAnilist as jest.Mock).mockResolvedValue({ Page: { media: [] } });
   node = document.createElement("div");
   document.body.appendChild(node);
   root = createRoot(node);
@@ -223,7 +230,7 @@ test("detail navigation contains only episodes, related anime and recommendation
   expect(
     Array.from(node.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
   ).toEqual(["Episodes12", "Related1", "More Like This1"]);
-  act(() =>
+  await act(async () =>
     (node.querySelector("#detail-tab-related") as HTMLButtonElement).click(),
   );
   expect(node.querySelector('[role="tabpanel"]')?.textContent).toContain(
@@ -254,4 +261,111 @@ test("detail navigation contains only episodes, related anime and recommendation
   );
   expect(select).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
   expect(node.querySelector(".detail-info")).toBeNull();
+});
+test("related tab expands franchise relations from direct neighbours", async () => {
+  (fetchAnilist as jest.Mock).mockResolvedValue({
+    Page: {
+      media: [
+        {
+          id: 2,
+          relations: {
+            edges: [
+              {
+                relationType: "SEQUEL",
+                node: {
+                  id: 3,
+                  type: "ANIME",
+                  title: { english: "Season Three" },
+                  seasonYear: 2024,
+                  format: "TV",
+                  episodes: 12,
+                },
+              },
+              {
+                relationType: "SIDE_STORY",
+                node: {
+                  id: 4,
+                  type: "ANIME",
+                  title: { english: "Franchise Movie" },
+                  seasonYear: 2023,
+                  format: "MOVIE",
+                  episodes: 1,
+                },
+              },
+              {
+                relationType: "CHARACTER",
+                node: {
+                  id: 9,
+                  type: "ANIME",
+                  title: { english: "Cameo" },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  });
+  const details: DetailAnime = {
+    ...anime,
+    id: 77,
+    relations: {
+      edges: [
+        {
+          relationType: "SEQUEL",
+          node: {
+            id: 2,
+            type: "ANIME",
+            title: { english: "Season Two" },
+            seasonYear: 2022,
+            format: "TV",
+            episodes: 12,
+          },
+        },
+        {
+          relationType: "CHARACTER",
+          node: {
+            id: 9,
+            type: "ANIME",
+            title: { english: "Cameo" },
+          },
+        },
+      ],
+    },
+  };
+  const accounts = {
+    connected: { anilist: false, mal: false },
+    getListStatus: () => undefined,
+    libraryEntries: [],
+    libraryLoading: false,
+  } as unknown as ReturnType<typeof useAccounts>;
+  await act(async () =>
+    root.render(
+      <AnimeDetails
+        anime={details}
+        accounts={accounts}
+        total={12}
+        selected={1}
+        onEpisode={jest.fn()}
+        onPlay={jest.fn()}
+        onBack={jest.fn()}
+        onSelect={jest.fn()}
+        onConnect={jest.fn()}
+      />,
+    ),
+  );
+  await act(async () =>
+    (node.querySelector("#detail-tab-related") as HTMLButtonElement).click(),
+  );
+  const panel = node.querySelector('[role="tabpanel"]');
+  expect(panel?.textContent).toContain("Season Two");
+  expect(panel?.textContent).toContain("Season Three");
+  expect(panel?.textContent).toContain("Franchise Movie");
+  expect(panel?.textContent).not.toContain("Cameo");
+  expect(node.querySelector("#detail-tab-related")?.textContent).toContain("3");
+  expect(fetchAnilist).toHaveBeenCalledWith(
+    expect.stringContaining("RelatedAnime"),
+    { ids: [2] },
+    expect.any(AbortSignal),
+  );
 });

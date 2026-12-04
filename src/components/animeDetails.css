@@ -937,6 +937,11 @@
   color: #ddd;
   padding: 10px 16px;
 }
+.detail-related-status {
+  margin: 0 0 16px;
+  color: #b9a8cf;
+  font-size: 12px;
+}
 .detail-poster-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

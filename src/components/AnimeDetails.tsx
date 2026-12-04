@@ -1,6 +1,6 @@
 import { preferredPlaybackSource, type PlaybackSource } from "../hooks/usePageRoute";
 import { StyledSelect } from "./StyledSelect";
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Bookmark,
@@ -31,6 +31,7 @@ import {
   toggleWatchLater,
 } from "../utils/watchLater";
 import { getDubIndex } from "../utils/animeMetadata";
+import { expandRelatedAnime, relevantRelations } from "../utils/relatedAnime";
 import "./animeDetails.css";
 import "./watchOrder.css";
 const WatchOrder = lazy(() => import("./WatchOrder"));
@@ -61,6 +62,7 @@ export interface DetailAnime extends DashboardAnime {
     }>;
   };
 }
+type RelatedEdge = NonNullable<DetailAnime["relations"]>["edges"][number];
 const labels: Record<ListStatus, string> = {
   planning: "Planning",
   watching: "Watching",
@@ -127,6 +129,21 @@ export function AnimeDetails({
   const [tab, setTab] = useState<"episodes" | "related" | "recommendations">(
     "episodes",
   );
+  const [expandedRelated, setExpandedRelated] = useState<{
+    id: number;
+    edges: RelatedEdge[];
+  } | null>(null);
+  const [relatedLoadingFor, setRelatedLoadingFor] = useState<number | null>(
+    null,
+  );
+  const attemptedRelated = useRef(new Set<number>());
+  const directRelated = useMemo(
+    () => relevantRelations(anime.relations?.edges),
+    [anime.relations],
+  );
+  const related =
+    expandedRelated?.id === anime.id ? expandedRelated.edges : directRelated;
+  const relatedLoading = relatedLoadingFor === anime.id;
   const [expanded, setExpanded] = useState(false);
   const [localWatchOrder, setLocalWatchOrder] = useState<DashboardAnime | null>(null);
   const orderAnime = watchOrderAnime === undefined ? localWatchOrder : watchOrderAnime;
@@ -154,6 +171,30 @@ export function AnimeDetails({
     }).catch(() => {});
     return () => { active = false; };
   }, [anime.idMal]);
+  const relatedAbort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (tab !== "related" || expandedRelated?.id === anime.id) return;
+    if (!directRelated.length || attemptedRelated.current.has(anime.id)) return;
+    attemptedRelated.current.add(anime.id);
+    const controller = new AbortController();
+    relatedAbort.current = controller;
+    setRelatedLoadingFor(anime.id);
+    void expandRelatedAnime(anime.id, directRelated, controller.signal)
+      .then((edges) => {
+        if (!controller.signal.aborted)
+          setExpandedRelated({ id: anime.id, edges });
+      })
+      .catch(() => {
+        // Keep the direct relations if AniList is rate limited or unavailable.
+      })
+      .finally(() => {
+        if (!controller.signal.aborted)
+          setRelatedLoadingFor((current) =>
+            current === anime.id ? null : current,
+          );
+      });
+  }, [tab, anime.id, directRelated, expandedRelated]);
+  useEffect(() => () => relatedAbort.current?.abort(), [anime.id]);
   const hasDub = providerHasDub || (indexedDubId !== null && indexedDubId === anime.idMal);
   const audio = hasDub ? preferredAudio : "sub";
   const matches = accounts.libraryEntries.filter((entry) =>
@@ -174,8 +215,6 @@ export function AnimeDetails({
   const inWatchLater = isInWatchLater(anime);
   const [watchLater, setWatchLater] = useState(inWatchLater);
   const synopsis = descriptionText(anime.description);
-  const related =
-    anime.relations?.edges.filter((edge) => edge.node.type === "ANIME") || [];
   const recommendations =
     anime.recommendations?.nodes
       .map((node) => node.mediaRecommendation)
@@ -477,6 +516,11 @@ export function AnimeDetails({
               id={"detail-panel-" + tab}
               aria-labelledby={"detail-tab-" + tab}
             >
+              {tab === "related" && relatedLoading && (
+                <p className="detail-related-status" role="status">
+                  Finding more related titles…
+                </p>
+              )}
               <div className="detail-poster-grid">
                 {(tab === "related"
                   ? related.map((edge) => edge.node)
