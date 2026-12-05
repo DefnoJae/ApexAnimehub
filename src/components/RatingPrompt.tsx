@@ -143,15 +143,36 @@ export function RatingPrompt({
         role="dialog"
         aria-labelledby="rating-prompt-heading"
       >
-        {!isSubmitting ? (
+        <div className="rating-prompt-close-wrap">
           <button
             className="rating-prompt-close"
             aria-label="Close rating prompt"
             onClick={onClose}
+            disabled={isSubmitting}
           >
             <X size={20} />
           </button>
-        ) : null}
+          {isSubmitting ? (
+            <svg
+              className="rating-prompt-countdown"
+              viewBox="0 0 32 32"
+              aria-hidden="true"
+            >
+              <circle
+                className="rating-prompt-countdown-track"
+                cx="16"
+                cy="16"
+                r="14"
+              />
+              <circle
+                className="rating-prompt-countdown-line"
+                cx="16"
+                cy="16"
+                r="14"
+              />
+            </svg>
+          ) : null}
+        </div>
 
         <div className="rating-prompt-layout">
           <div className="rating-prompt-poster">
@@ -248,21 +269,9 @@ export function RatingPrompt({
         </div>
 
         {isSubmitting ? (
-          <div className="rating-prompt-loading">
-            <div className="rating-prompt-spherical">
-              <svg viewBox="0 0 32 32" aria-hidden="true">
-                <circle
-                  className="rating-prompt-spherical-line"
-                  cx="16"
-                  cy="16"
-                  r="14"
-                />
-              </svg>
-            </div>
-            <span className="rating-prompt-loading-text" role="status">
-              Recording your rating…
-            </span>
-          </div>
+          <span className="rating-prompt-loading-text" role="status">
+            Recording your rating…
+          </span>
         ) : null}
       </div>
     </div>

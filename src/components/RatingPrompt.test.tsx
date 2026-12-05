@@ -319,9 +319,9 @@ test("keeps the keyboard preview while focus moves between star halves", () => {
   ).toBe(true);
 });
 
-test("shows spherical loader during submission and disables star targets", () => {
+test("shows countdown ring around the X during submission and disables star targets", () => {
   mount({ isSubmitting: true });
-  expect(node.querySelector(".rating-prompt-spherical-line")).not.toBeNull();
+  expect(node.querySelector(".rating-prompt-countdown-line")).not.toBeNull();
   expect(node.querySelector('[role="status"]')?.textContent).toContain(
     "Recording your rating",
   );
@@ -330,7 +330,9 @@ test("shows spherical loader during submission and disables star targets", () =>
       .querySelector(".rating-prompt-tooltip")!
       .classList.contains("rating-prompt-tooltip-visible"),
   ).toBe(false);
-  expect(node.querySelector(".rating-prompt-close")).toBeNull();
+  const close = node.querySelector(".rating-prompt-close") as HTMLButtonElement;
+  expect(close).not.toBeNull();
+  expect(close.disabled).toBe(true);
   expect(
     (node.querySelector('[role="button"]') as HTMLElement).getAttribute(
       "aria-disabled",
