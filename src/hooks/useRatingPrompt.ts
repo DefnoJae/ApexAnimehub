@@ -6,8 +6,8 @@ type Accounts = ReturnType<typeof useAccounts>;
 
 export const SCRUB_KEY = "apex_rating_prompt_last_scrub_v1";
 export const PROMPTED_KEY = "apex_rating_prompt_prompted_v1";
-const SCRUB_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
-const POLL_INTERVAL_MS = 30 * 60 * 1000; // re-check every 30 minutes
+const SCRUB_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const POLL_INTERVAL_MS = 5 * 60 * 1000; // re-check every 5 minutes
 const LOADER_MS = 3000; // one full spherical revolution
 
 function keyFor(anime: LibraryAnime): string {
@@ -94,7 +94,7 @@ export function useRatingPrompt({
       return;
     }
     setPromptAnime(candidate);
-    // The scrub time gates every prompt for 1 hour. Rating or dismissing
+    // The scrub time gates every prompt for 5 minutes. Rating or dismissing
     // also records the anime so a later scrub picks a different one.
     writeStorage(SCRUB_KEY, String(now));
   }, [isWatching, ready, hasEntries, isSubmitting, findUnratedCompleted]);
