@@ -49,7 +49,8 @@ export function FollowingStories({
   onConnect: () => void;
   onSelect?: (anime: DashboardAnime) => void;
 }) {
-  const effectiveIdentity = identity || readAniListToken()?.identity || "";
+  const tokenIdentity = readAniListToken()?.identity;
+  const effectiveIdentity = tokenIdentity || identity || "";
   const initialSeen = effectiveIdentity ? readSeenStories(effectiveIdentity) : [];
   const [open, setOpen] = useState(false),
     [groups, setGroups] = useState<StoryGroup[]>([]),
