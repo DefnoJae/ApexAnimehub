@@ -265,12 +265,12 @@ export function RandomAnimePicker({
         <h2 className="random-picker-title">
           {selected ? getDisplayTitle(selected) : "—"}
         </h2>
-        {subtitle && (
+        {(subtitle || dub) && (
           <p className="random-picker-subtitle">
             {subtitle}
             {dub && (
               <>
-                <span className="random-picker-dot"> · </span>
+                {subtitle && <span className="random-picker-dot"> · </span>}
                 <span
                   className="random-picker-dub"
                   title="English dub available · MyDubList"

@@ -5,6 +5,9 @@ interface WatchLaterEntry {
   idMal?: number | null;
   title: { english?: string; romaji?: string };
   coverImage?: { extraLarge?: string };
+  format?: string;
+  startYear?: number;
+  averageScore?: number;
   addedAt: number;
 }
 
@@ -45,6 +48,9 @@ export function toggleWatchLater(anime: {
   idMal?: number | null;
   title?: { english?: string; romaji?: string };
   coverImage?: { extraLarge?: string };
+  format?: string;
+  startYear?: number;
+  averageScore?: number;
 }): WatchLaterEntry[] {
   const entries = readWatchLater();
   const index = entries.findIndex((entry) =>
@@ -60,6 +66,9 @@ export function toggleWatchLater(anime: {
           idMal: anime.idMal ?? null,
           title: anime.title ?? {},
           coverImage: anime.coverImage,
+          format: anime.format,
+          startYear: anime.startYear,
+          averageScore: anime.averageScore,
           addedAt: Date.now(),
         },
       ];

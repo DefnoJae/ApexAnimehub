@@ -174,7 +174,16 @@ export function MyList({
     unique = getWatchLater()
       .slice()
       .sort((a, b) => b.addedAt - a.addedAt)
-      .map((entry) => entry as LibraryAnime);
+      .map((entry) => {
+        const known = (grouped.get(keyFor(entry as LibraryAnime)) || [])[0]?.anime;
+        return {
+          ...(known || {}),
+          ...entry,
+          format: entry.format || known?.format,
+          startYear: entry.startYear || known?.startYear,
+          averageScore: entry.averageScore || known?.averageScore,
+        } as LibraryAnime;
+      });
   } else {
     unique = Array.from(
       new Map(filtered.map((entry) => [keyFor(entry.anime), entry])).values(),

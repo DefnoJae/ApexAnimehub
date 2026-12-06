@@ -128,7 +128,7 @@ test("starts at the oldest unseen activity, including unseen activities inside a
   expect(oldestUnseen(groups, [])).toEqual({ userIndex: 1, index: 0 });
 });
 
-test("oldest unseen advances past remembered views and falls back to chronological replay", () => {
+test("oldest unseen advances past remembered views and starts at newest when all caught up", () => {
   const groups = groupStories([
     row,
     { ...row, id: 21, createdAt: 210 },
@@ -136,5 +136,5 @@ test("oldest unseen advances past remembered views and falls back to chronologic
   ]);
   expect(oldestUnseen(groups, [1])).toEqual({ userIndex: 1, index: 1 });
   expect(oldestUnseen(groups, [1, 21])).toEqual({ userIndex: 0, index: 0 });
-  expect(oldestUnseen(groups, [1, 21, 22])).toEqual({ userIndex: 1, index: 0 });
+  expect(oldestUnseen(groups, [1, 21, 22])).toEqual({ userIndex: 0, index: 0 });
 });

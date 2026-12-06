@@ -215,8 +215,13 @@ export function oldestUnseen(
     );
   });
   const unread = candidates.filter((item) => !seen.includes(item.activity.id));
-  for (const item of unread.length ? unread : candidates)
-    if (item.activity.createdAt < time) {
+  // Start at the oldest unseen story so new activity plays in order.
+  // When everything is already seen, start at the newest story instead of
+  // rewinding to the oldest entry on refresh.
+  const pool = unread.length ? unread : candidates;
+  const wantNewest = unread.length === 0 && candidates.length > 0;
+  for (const item of pool)
+    if (wantNewest ? item.activity.createdAt > time || time === Infinity : item.activity.createdAt < time) {
       time = item.activity.createdAt;
       best = { userIndex: item.userIndex, index: item.index };
     }
