@@ -50,6 +50,7 @@ export function FollowingStories({
   onSelect?: (anime: DashboardAnime) => void;
 }) {
   const effectiveIdentity = identity || readAniListToken()?.identity || "";
+  const initialSeen = effectiveIdentity ? readSeenStories(effectiveIdentity) : [];
   const [open, setOpen] = useState(false),
     [groups, setGroups] = useState<StoryGroup[]>([]),
     [scope, setScope] = useState("");
@@ -57,14 +58,15 @@ export function FollowingStories({
     [error, setError] = useState(""),
     [warning, setWarning] = useState(""),
     [retry, setRetry] = useState(0),
-    [seen, setSeen] = useState<number[]>([]);
+    [seen, setSeen] = useState<number[]>(initialSeen);
   const trigger = useRef<HTMLButtonElement>(null);
   const valid = connected && !!effectiveIdentity && scope === effectiveIdentity;
   useEffect(() => {
     setOpen(false);
     setGroups([]);
     setScope("");
-    setSeen(effectiveIdentity ? readSeenStories(effectiveIdentity) : []);
+    const nextSeen = effectiveIdentity ? readSeenStories(effectiveIdentity) : [];
+    setSeen(nextSeen);
   }, [effectiveIdentity, connected]);
   useEffect(() => {
     if (!connected || !effectiveIdentity || checking) return;
