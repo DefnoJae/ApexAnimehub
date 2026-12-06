@@ -109,8 +109,9 @@ export function FollowingStories({
     return () => clearInterval(timer);
   }, [open]);
   const activeGroups = valid ? groups : [];
+  const storedSeen = effectiveIdentity ? readSeenStories(effectiveIdentity) : [];
   const fresh = activeGroups.some((group) =>
-    group.activities.some((activity) => !seen.includes(activity.id)),
+    group.activities.some((activity) => !storedSeen.includes(activity.id)),
   );
   const markSeen = (id: number) =>
     setSeen((previous) => {
