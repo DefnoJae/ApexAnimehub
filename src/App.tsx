@@ -515,13 +515,15 @@ export default function App() {
     duration: number,
     episode = activeEpisode,
   ) => {
-    if (!selectedAnime || !playingStream) return;
+    if (!selectedAnime) return;
     setWatchHistory((previous) => {
-      const next = previous.map((item) =>
-        item.anime.id === selectedAnime.id && item.episode === episode
-          ? { ...item, position, duration }
-          : item,
-      );
+      let changed = false;
+      const next = previous.map((item) => {
+        if (item.anime.id !== selectedAnime.id || item.episode !== episode) return item;
+        changed = true;
+        return { ...item, position, duration, timestamp: Date.now() };
+      });
+      if (!changed) return previous;
       try {
         localStorage.setItem("videasy_history", JSON.stringify(next));
       } catch {}

@@ -32,6 +32,41 @@ export function getWatchLater(): WatchLaterEntry[] {
   return readWatchLater();
 }
 
+export function enrichWatchLater(
+  updates: Array<{
+    id: number;
+    idMal?: number | null;
+    format?: string;
+    startYear?: number;
+    averageScore?: number;
+  }>,
+): void {
+  if (!updates.length) return;
+  const entries = readWatchLater();
+  let changed = false;
+  const next = entries.map((entry) => {
+    const match = updates.find(
+      (u) =>
+        (u.id && entry.id && u.id === entry.id) ||
+        (u.idMal && entry.idMal && u.idMal === entry.idMal),
+    );
+    if (!match) return entry;
+    const format = entry.format || match.format;
+    const startYear = entry.startYear || match.startYear;
+    const averageScore = entry.averageScore || match.averageScore;
+    if (
+      format === entry.format &&
+      startYear === entry.startYear &&
+      averageScore === entry.averageScore
+    ) {
+      return entry;
+    }
+    changed = true;
+    return { ...entry, format, startYear, averageScore };
+  });
+  if (changed) saveWatchLater(next);
+}
+
 export function isInWatchLater(anime: {
   id: number;
   idMal?: number | null;

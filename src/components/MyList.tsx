@@ -1,7 +1,7 @@
 import { StyledSelect } from "./StyledSelect";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Dice5, MinusCircle } from "lucide-react";
-import { isRateLimitError } from "../utils/anilist";
+import { fetchAnilist, isRateLimitError } from "../utils/anilist";
 import { getRateLimitRetryAt } from "../utils/rateLimitClock";
 import { useRateLimitCountdown } from "../hooks/useRateLimitCountdown";
 import type { useAccounts, ListStatus } from "../hooks/useAccounts";
@@ -11,6 +11,7 @@ import { PersonalRating } from "./RatingPills";
 import { AnimeBadges } from "./AnimeBadges";
 import { RandomAnimePicker } from "./RandomAnimePicker";
 import {
+  enrichWatchLater,
   getWatchLater,
   removeFromWatchLater,
 } from "../utils/watchLater";
@@ -116,7 +117,7 @@ export function MyList({
   const [provider, setProvider] = useState(initial.provider);
   const [search, setSearch] = useState(initial.search);
   const [visibleCount, setVisibleCount] = useState(batchSize);
-  const [, refreshWatchLater] = useReducer((n: number) => n + 1, 0);
+  const [watchLaterVersion, refreshWatchLater] = useReducer((n: number) => n + 1, 0);
   const sentinel = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState(initial.sort);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -154,6 +155,57 @@ export function MyList({
     return () => window.clearTimeout(timer);
   }, [rateLimitedKey, accounts.refreshLibrary]);
   const isWatchLaterStatus = status === "watch-later";
+  const enrichedLater = useRef("");
+  useEffect(() => {
+    if (!isWatchLaterStatus) return;
+    const entries = getWatchLater();
+    const missing = entries.filter(
+      (e) => !e.format && !e.startYear && !e.averageScore && e.id,
+    );
+    if (!missing.length) return;
+    const key = missing
+      .map((e) => e.id)
+      .sort((a, b) => a - b)
+      .join(",");
+    if (enrichedLater.current === key) return;
+    enrichedLater.current = key;
+    const ids = missing.map((e) => e.id).slice(0, 50);
+    let cancelled = false;
+    void fetchAnilist<{
+      Page: {
+        media: Array<{
+          id: number;
+          idMal?: number | null;
+          format?: string;
+          startDate?: { year?: number | null };
+          averageScore?: number | null;
+        }>;
+      };
+    }>(
+      "query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id idMal format startDate{year} averageScore}}}",
+      { ids },
+    )
+      .then((data) => {
+        if (cancelled) return;
+        const updates = (data?.Page?.media || []).map((m) => ({
+          id: m.id,
+          idMal: m.idMal ?? null,
+          format: m.format,
+          startYear: m.startDate?.year ?? undefined,
+          averageScore: m.averageScore ?? undefined,
+        }));
+        if (updates.length) {
+          enrichWatchLater(updates);
+          refreshWatchLater();
+        }
+      })
+      .catch(() => {
+        if (!cancelled) enrichedLater.current = "";
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isWatchLaterStatus, watchLaterVersion]);
   const filtered = accounts.libraryEntries.filter(
     (e) =>
       (provider === "all" || provider === e.provider) &&

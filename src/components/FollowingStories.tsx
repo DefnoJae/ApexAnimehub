@@ -9,6 +9,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { readAniListToken } from "../utils/anilistAuth";
 import {
   activityAge,
   activityLabel,
@@ -48,6 +49,7 @@ export function FollowingStories({
   onConnect: () => void;
   onSelect?: (anime: DashboardAnime) => void;
 }) {
+  const effectiveIdentity = identity || readAniListToken()?.identity || "";
   const [open, setOpen] = useState(false),
     [groups, setGroups] = useState<StoryGroup[]>([]),
     [scope, setScope] = useState("");
@@ -57,25 +59,25 @@ export function FollowingStories({
     [retry, setRetry] = useState(0),
     [seen, setSeen] = useState<number[]>([]);
   const trigger = useRef<HTMLButtonElement>(null);
-  const valid = connected && !!identity && scope === identity;
+  const valid = connected && !!effectiveIdentity && scope === effectiveIdentity;
   useEffect(() => {
     setOpen(false);
     setGroups([]);
     setScope("");
-    setSeen(identity ? readSeenStories(identity) : []);
-  }, [identity, connected]);
+    setSeen(effectiveIdentity ? readSeenStories(effectiveIdentity) : []);
+  }, [effectiveIdentity, connected]);
   useEffect(() => {
-    if (!connected || !identity || checking) return;
+    if (!connected || !effectiveIdentity || checking) return;
     let active = true;
     const controller = new AbortController(),
       timeout = setTimeout(() => controller.abort(), 35000);
     setLoading(true);
     setError("");
-    void fetchFollowingStories(identity, controller.signal, retry > 0)
+    void fetchFollowingStories(effectiveIdentity, controller.signal, retry > 0)
       .then((result) => {
         if (active && !controller.signal.aborted) {
           setGroups(result.groups);
-          setScope(identity);
+          setScope(effectiveIdentity);
           setWarning(result.warning || "");
         }
       })
@@ -98,7 +100,7 @@ export function FollowingStories({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [identity, connected, checking, retry]);
+  }, [effectiveIdentity, connected, checking, retry]);
   useEffect(() => {
     if (open) return;
     const timer = setInterval(() => setRetry((value) => value + 1), 900000);
@@ -110,13 +112,16 @@ export function FollowingStories({
   );
   const markSeen = (id: number) =>
     setSeen((previous) => {
-      if (previous.includes(id)) return previous;
-      const next = [...previous, id].slice(-500);
+      if (!effectiveIdentity) return previous;
+      const stored = readSeenStories(effectiveIdentity);
+      const base =
+        previous.length >= stored.length
+          ? Array.from(new Set([...stored, ...previous]))
+          : Array.from(new Set([...previous, ...stored]));
+      if (base.includes(id)) return base;
+      const next = [...base, id].slice(-500);
       try {
-        localStorage.setItem(
-          "apex_stories_seen_v1_" + identity,
-          JSON.stringify(next),
-        );
+        localStorage.setItem("apex_stories_seen_v1_" + effectiveIdentity, JSON.stringify(next));
       } catch {}
       return next;
     });
