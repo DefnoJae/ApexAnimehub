@@ -267,10 +267,21 @@ export default function App() {
       const savedHistory = localStorage.getItem("videasy_history");
       if (savedHistory) {
         const saved = JSON.parse(savedHistory);
-        if (Array.isArray(saved))
-          setWatchHistory(
-            saved.filter((item) => item?.anime?.id && item.episode > 0),
-          );
+        if (Array.isArray(saved)) {
+          const cleaned = saved
+            .filter((item) => item?.anime?.id && item.episode > 0)
+            .map((item: any) => ({ ...item, anime: trimHistoryAnime(item.anime) }));
+          setWatchHistory(cleaned);
+          // Migrate bloated legacy entries to a compact shape so future writes succeed on quota-limited devices.
+          try {
+            const compact = JSON.stringify(cleaned);
+            if (compact.length < savedHistory.length) {
+              localStorage.setItem("videasy_history", compact);
+            }
+          } catch {
+            // If compaction still can't be saved, keep in-memory state; next write will retry with eviction.
+          }
+        }
       }
     } catch (e) {
       console.error("Failed to read history", e);
@@ -369,6 +380,109 @@ export default function App() {
   }, [searchQuery]);
 
   // --- WATCH HISTORY MGMT ---
+  const trimHistoryAnime = (anime: any) => {
+    if (!anime || typeof anime !== "object") return anime;
+    const {
+      id,
+      idMal,
+      title,
+      coverImage,
+      bannerImage,
+      format,
+      averageScore,
+      episodes,
+      seasonYear,
+      status,
+      nextAiringEpisode,
+      malScore,
+      genres,
+    } = anime;
+    return {
+      id,
+      idMal,
+      title: title
+        ? { english: title.english, romaji: title.romaji, native: title.native }
+        : undefined,
+      coverImage: coverImage?.extraLarge
+        ? { extraLarge: coverImage.extraLarge }
+        : undefined,
+      bannerImage,
+      format,
+      averageScore,
+      episodes,
+      seasonYear,
+      status,
+      nextAiringEpisode: nextAiringEpisode?.episode
+        ? { episode: nextAiringEpisode.episode, airingAt: nextAiringEpisode.airingAt }
+        : undefined,
+      malScore,
+      genres: Array.isArray(genres) ? genres.slice(0, 6) : undefined,
+    };
+  };
+  const saveWatchHistory = (entries: any[]) => {
+    const trimmed = entries.map((item) => ({
+      ...item,
+      anime: trimHistoryAnime(item.anime),
+    }));
+    const trySave = (value: any[]) => {
+      localStorage.setItem("videasy_history", JSON.stringify(value));
+    };
+    const evictOldCaches = () => {
+      try {
+        const keys: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k) continue;
+          if (
+            k.startsWith("apex_episode_metadata_v") ||
+            k.startsWith("apex_timetable_") ||
+            k.startsWith("apex_calendar_")
+          ) {
+            keys.push(k);
+          }
+        }
+        // Remove oldest-named caches first (timetables/calendars include dates/weeks; metadata keys are stable but large).
+        keys
+          .sort((a, b) => a.localeCompare(b))
+          .slice(0, Math.max(10, Math.floor(keys.length / 2)))
+          .forEach((k) => {
+            try {
+              localStorage.removeItem(k);
+            } catch {}
+          });
+      } catch {}
+    };
+    try {
+      trySave(trimmed);
+      return trimmed;
+    } catch {
+      // Quota pressure (common on laptops with large library/metadata caches): free space then retry.
+      evictOldCaches();
+      try {
+        trySave(trimmed);
+        return trimmed;
+      } catch {
+        // Drop oldest history entries until it fits (no hard cap, but never lose the newest).
+        let next = trimmed.slice();
+        while (next.length > 1) {
+          next = next.slice(0, Math.ceil(next.length * 0.8));
+          try {
+            trySave(next);
+            return next;
+          } catch {
+            // keep trimming
+          }
+        }
+        try {
+          trySave(next.slice(0, 1));
+          return next.slice(0, 1);
+        } catch {
+          return entries;
+        }
+      }
+    }
+  };
+
   const updateHistory = (anime: any, ep: number, streamName: string) => {
     setWatchHistory((prev) => {
       const filtered = prev.filter((h) => h.anime.id !== anime.id);
@@ -377,31 +491,21 @@ export default function App() {
           ...(prev.find(
             (item) => item.anime.id === anime.id && item.episode === ep,
           ) || {}),
-          anime,
+          anime: trimHistoryAnime(anime),
           episode: ep,
           streamName,
           timestamp: Date.now(),
         },
         ...filtered,
-      ].slice(0, 100);
-      try {
-        localStorage.setItem("videasy_history", JSON.stringify(newHistory));
-      } catch {
-        // Keep playback and in-memory history usable if browser storage is full or blocked.
-      }
-      return newHistory;
+      ];
+      return saveWatchHistory(newHistory);
     });
   };
 
   const removeFromHistory = (animeId: number) => {
     setWatchHistory((prev) => {
       const newHistory = prev.filter((h) => h.anime.id !== animeId);
-      try {
-        localStorage.setItem("videasy_history", JSON.stringify(newHistory));
-      } catch {
-        // Keep playback and in-memory history usable if browser storage is full or blocked.
-      }
-      return newHistory;
+      return saveWatchHistory(newHistory);
     });
   };
 
@@ -524,10 +628,7 @@ export default function App() {
         return { ...item, position, duration, timestamp: Date.now() };
       });
       if (!changed) return previous;
-      try {
-        localStorage.setItem("videasy_history", JSON.stringify(next));
-      } catch {}
-      return next;
+      return saveWatchHistory(next);
     });
   };
   useEffect(() => {

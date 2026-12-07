@@ -124,9 +124,35 @@ export function FollowingStories({
           : Array.from(new Set([...previous, ...stored]));
       if (base.includes(id)) return base;
       const next = [...base, id].slice(-500);
+      const key = "apex_stories_seen_v1_" + effectiveIdentity;
+      const payload = JSON.stringify(next);
       try {
-        localStorage.setItem("apex_stories_seen_v1_" + effectiveIdentity, JSON.stringify(next));
-      } catch {}
+        localStorage.setItem(key, payload);
+      } catch {
+        // Quota pressure: evict regenerable caches, then retry. Never drop seen IDs.
+        try {
+          const evict: string[] = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (
+              k &&
+              (k.startsWith("apex_episode_metadata_v") ||
+                k.startsWith("apex_timetable_") ||
+                k.startsWith("apex_calendar_"))
+            )
+              evict.push(k);
+          }
+          evict
+            .sort((a, b) => a.localeCompare(b))
+            .slice(0, Math.max(10, Math.floor(evict.length / 2)))
+            .forEach((k) => {
+              try {
+                localStorage.removeItem(k);
+              } catch {}
+            });
+          localStorage.setItem(key, payload);
+        } catch {}
+      }
       return next;
     });
   const storyButton = (

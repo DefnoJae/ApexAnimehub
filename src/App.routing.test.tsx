@@ -318,7 +318,7 @@ test("completing a non-final episode keeps the anime in Continue Watching", asyn
   }
 });
 
-test("a 101st started title evicts only the oldest entry", async () => {
+test("a 101st started title does not evict older entries when storage is available", async () => {
   const seeded = Array.from({ length: 100 }, (_, index) => 100 - index);
   localStorage.setItem(
     "videasy_history",
@@ -337,9 +337,9 @@ test("a 101st started title evicts only the oldest entry", async () => {
   try {
     await act(async () => root.render(<App />));
     const history = JSON.parse(localStorage.getItem("videasy_history") || "[]");
-    expect(history).toHaveLength(100);
+    expect(history).toHaveLength(101);
     expect(history[0].anime.id).toBe(101);
-    expect(history.some((entry: any) => entry.anime.id === 1)).toBe(false);
+    expect(history.some((entry: any) => entry.anime.id === 1)).toBe(true);
     expect(history.some((entry: any) => entry.anime.id === 2)).toBe(true);
   } finally {
     act(() => root.unmount());

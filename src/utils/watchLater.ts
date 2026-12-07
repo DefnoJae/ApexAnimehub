@@ -22,10 +22,42 @@ function readWatchLater(): WatchLaterEntry[] {
   }
 }
 
-function saveWatchLater(entries: WatchLaterEntry[]): void {
+function evictOldCaches(): void {
   try {
-    localStorage.setItem(WATCH_LATER_KEY, JSON.stringify(entries));
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (
+        k.startsWith("apex_episode_metadata_v") ||
+        k.startsWith("apex_timetable_") ||
+        k.startsWith("apex_calendar_")
+      ) {
+        keys.push(k);
+      }
+    }
+    keys
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, Math.max(10, Math.floor(keys.length / 2)))
+      .forEach((k) => {
+        try {
+          localStorage.removeItem(k);
+        } catch {}
+      });
   } catch {}
+}
+
+function saveWatchLater(entries: WatchLaterEntry[]): void {
+  const payload = JSON.stringify(entries);
+  try {
+    localStorage.setItem(WATCH_LATER_KEY, payload);
+    return;
+  } catch {
+    evictOldCaches();
+    try {
+      localStorage.setItem(WATCH_LATER_KEY, payload);
+    } catch {}
+  }
 }
 
 export function getWatchLater(): WatchLaterEntry[] {
