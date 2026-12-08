@@ -55,6 +55,7 @@ export function getDubIndex() {
 }
 let queue: Promise<unknown> = Promise.resolve();
 const pending = new Map<number, Promise<number | null>>();
+const pendingTrailers = new Map<number, Promise<{ id: string; site: "youtube" } | null>>();
 let officialActive = 0;
 const officialWaiters: Array<() => void> = [];
 async function officialRating(id: number): Promise<Response> {
@@ -117,5 +118,55 @@ export function getMalScore(id: number): Promise<number | null> {
     }
   })();
   pending.set(id, request);
+  return request;
+}
+
+function youtubeTrailerId(value: unknown): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{11}$/.test(value.trim())
+    ? value.trim()
+    : null;
+}
+
+function normalizeTrailer(value: unknown): { id: string; site: "youtube" } | null {
+  if (!value || typeof value !== "object") return null;
+  const trailer = value as { id?: unknown; site?: unknown };
+  const idValue = youtubeTrailerId(trailer.id);
+  return trailer.site === "youtube" && idValue ? { id: idValue, site: "youtube" } : null;
+}
+
+export function getCachedMalTrailer(id: number): { id: string; site: "youtube" } | null {
+  return normalizeTrailer(read<{ id: string; site: "youtube" } | null>("apex_mal_trailer_v1_" + id)?.value);
+}
+
+export function getMalTrailer(id: number): Promise<{ id: string; site: "youtube" } | null> {
+  if (pendingTrailers.has(id)) return pendingTrailers.get(id)!;
+  const key = "apex_mal_trailer_v1_" + id,
+    cached = read<{ id: string; site: "youtube" } | null>(key);
+  if (cached && Date.now() - cached.at < 86400000) {
+    return Promise.resolve(normalizeTrailer(cached.value));
+  }
+  const request = (async (): Promise<{ id: string; site: "youtube" } | null> => {
+    try {
+      const slot = queue
+        .catch(() => {})
+        .then(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+      queue = slot;
+      await slot;
+      const response = await fetch("https://api.jikan.moe/v4/anime/" + id, {
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error("MAL trailer unavailable");
+      const payload = await response.json();
+      const idValue = youtubeTrailerId(payload.data?.trailer?.youtube_id);
+      const value: { id: string; site: "youtube" } | null = idValue ? { id: idValue, site: "youtube" } : null;
+      save(key, value);
+      return value;
+    } catch {
+      return normalizeTrailer(cached?.value);
+    } finally {
+      pendingTrailers.delete(id);
+    }
+  })();
+  pendingTrailers.set(id, request);
   return request;
 }

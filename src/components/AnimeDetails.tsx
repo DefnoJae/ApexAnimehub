@@ -30,7 +30,7 @@ import {
   removeFromWatchLater,
   toggleWatchLater,
 } from "../utils/watchLater";
-import { getDubIndex } from "../utils/animeMetadata";
+import { getDubIndex, getCachedMalTrailer, getMalTrailer } from "../utils/animeMetadata";
 import { expandRelatedAnime, relevantRelations } from "../utils/relatedAnime";
 import "./animeDetails.css";
 import "./watchOrder.css";
@@ -166,6 +166,7 @@ export function AnimeDetails({
   });
   const [providerHasDub, setProviderHasDub] = useState(false);
   const [indexedDubId, setIndexedDubId] = useState<number | null>(null);
+  const [malTrailer, setMalTrailer] = useState<DetailAnime["trailer"]>(null);
   useEffect(() => {
     if (!anime.idMal) return;
     const idMal = anime.idMal;
@@ -173,6 +174,24 @@ export function AnimeDetails({
     void getDubIndex().then(({ dubbed, partial }) => {
       if (active) setIndexedDubId(dubbed.includes(idMal) || partial.includes(idMal) ? idMal : null);
     }).catch(() => {});
+    return () => { active = false; };
+  }, [anime.idMal]);
+  useEffect(() => {
+    if (!anime.idMal) {
+      setMalTrailer(null);
+      return;
+    }
+    const idMal = anime.idMal;
+    const cached = getCachedMalTrailer(idMal);
+    if (cached) {
+      setMalTrailer(cached);
+      return;
+    }
+    let active = true;
+    setMalTrailer(null);
+    void getMalTrailer(idMal).then((value) => {
+      if (active) setMalTrailer(value);
+    });
     return () => { active = false; };
   }, [anime.idMal]);
   const relatedAbort = useRef<AbortController | null>(null);
@@ -312,7 +331,7 @@ export function AnimeDetails({
                   onConnect={onConnect}
                   afterEdit={
                     <TrailerButton
-                      trailer={anime.trailer}
+                      trailer={anime.trailer || malTrailer}
                       title={getDisplayTitle(anime)}
                     />
                   }
