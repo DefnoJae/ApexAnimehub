@@ -71,7 +71,7 @@ export function SignSync({
   const [now, setNow] = useState(0);
   const [paused, setPaused] = useState(false);
   const [query, setQuery] = useState("");
-  const [selectedCue, setSelectedCue] = useState<number | null>(null);
+  const [selectedCue, setSelectedCue] = useState<Cue | null>(null);
   const [autoScroll, setAutoScroll] = useState<boolean>(
     () => saved().autoScroll !== false,
   );
@@ -213,7 +213,7 @@ export function SignSync({
   const activeCueIndex = filteredCues.findIndex(
     (cue) => now - delay >= cue.start && now - delay < cue.end,
   );
-  const pickedCue = selectedCue === null ? undefined : manualCues[selectedCue];
+  const pickedCue = selectedCue ?? undefined;
   const rawOffset = pickedCue
     ? calculateOffset(now, pickedCue.start)
     : null;
@@ -233,9 +233,9 @@ export function SignSync({
     canSync && rawOffset !== null
       ? `Sync ${formatOffset(clampOffset(rawOffset))}`
       : "Select a line to sync";
-  const windowStart = Math.max(
-    0,
-    Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN,
+  const windowStart = Math.min(
+    Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN),
+    Math.max(0, filteredCues.length - 1),
   );
   const windowCount = Math.max(
     8,
@@ -248,7 +248,9 @@ export function SignSync({
   useEffect(() => {
     setSelectedCue(null);
     setSyncNote("");
-  }, [selected, query]);
+    setScrollTop(0);
+    if (list.current) list.current.scrollTop = 0;
+  }, [selected, query, tracks]);
   useEffect(() => {
     if (!open || mode !== "manual") return;
     const element = list.current;
@@ -307,6 +309,7 @@ export function SignSync({
         event.preventDefault();
         event.stopImmediatePropagation();
         setOpen(false);
+        setMode("settings");
         button.current?.focus();
       }
     };
@@ -392,6 +395,7 @@ export function SignSync({
                         aria-label="Close SignSync"
                         onClick={() => {
                           setOpen(false);
+                          setMode("settings");
                           button.current?.focus();
                         }}
                       >
@@ -499,7 +503,7 @@ export function SignSync({
                           >
                             {windowCues.map((cue, offset) => {
                               const index = windowStart + offset;
-                              const isSelected = selectedCue === index;
+                              const isSelected = selectedCue === cue;
                               const isActive = index === activeCueIndex;
                               return (
                                 <button
@@ -511,7 +515,7 @@ export function SignSync({
                                   style={{ top: index * ROW_HEIGHT }}
                                   aria-pressed={isSelected}
                                   onClick={() => {
-                                    setSelectedCue(index);
+                                    setSelectedCue(cue);
                                     setSyncNote("");
                                   }}
                                 >

@@ -334,6 +334,29 @@ test("click to sync applies playback minus cue start, absolutely", async () => {
   }
 });
 
+test("a filtered row syncs its own cue, not its filtered position", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    app.setTime(402);
+    await openManual(app.node);
+    setSearch(app.node, "door");
+    act(() => cueRow(app.node, "Door sign")!.click());
+    expect(app.node.querySelector(".signsync-apply")?.textContent).toBe(
+      "Sync +2.0s",
+    );
+    act(() =>
+      (
+        app.node.querySelector(".signsync-apply") as HTMLButtonElement
+      ).click(),
+    );
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "+2.0s",
+    );
+  } finally {
+    app.cleanup();
+  }
+});
+
 test("click to sync supports negative offsets", async () => {
   const app = mountSignSync({ tracks: TWO_TRACKS });
   try {
