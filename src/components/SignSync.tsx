@@ -6,6 +6,7 @@ import "./signSync.css";
 import { StyledSigns } from "./StyledSigns";
 import {
   OFFSET_LIMIT,
+  calculateOffset,
   clampOffset,
   clearSavedOffset,
   formatClock,
@@ -19,6 +20,8 @@ interface Cue {
   end: number;
   text: string;
 }
+const ROW_HEIGHT = 56;
+const OVERSCAN = 4;
 interface Track {
   id: string;
   label: string;
@@ -67,9 +70,18 @@ export function SignSync({
   const [mode, setMode] = useState<"settings" | "manual">("settings");
   const [now, setNow] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selectedCue, setSelectedCue] = useState<number | null>(null);
+  const [autoScroll, setAutoScroll] = useState<boolean>(
+    () => saved().autoScroll !== false,
+  );
+  const [syncNote, setSyncNote] = useState("");
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewport, setViewport] = useState(0);
   const [visible, setVisible] = useState<string[]>([]);
   const button = useRef<HTMLButtonElement>(null),
     close = useRef<HTMLButtonElement>(null),
+    list = useRef<HTMLDivElement>(null),
     request = useRef<AbortController>();
   const currentPosition = useRef(position);
   currentPosition.current = position;
@@ -140,9 +152,12 @@ export function SignSync({
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(settingKey, JSON.stringify({ ...saved(), follow }));
+      localStorage.setItem(
+        settingKey,
+        JSON.stringify({ ...saved(), follow, autoScroll }),
+      );
     } catch {}
-  }, [settingKey, follow]);
+  }, [settingKey, follow, autoScroll]);
   useEffect(() => {
     if (!selected) {
       setDelay(0);
@@ -186,6 +201,76 @@ export function SignSync({
     return () => clearInterval(timer);
   }, [open, mode]);
   const selectedTrack = tracks.find((track) => track.id === selected);
+  const manualCues = (selectedTrack?.cues ?? []).filter(
+    (cue) => Number.isFinite(cue.start) && Number.isFinite(cue.end),
+  );
+  const needle = query.trim().toLowerCase();
+  const filteredCues = needle
+    ? manualCues.filter((cue) =>
+        String(cue.text).toLowerCase().includes(needle),
+      )
+    : manualCues;
+  const activeCueIndex = filteredCues.findIndex(
+    (cue) => now - delay >= cue.start && now - delay < cue.end,
+  );
+  const pickedCue = selectedCue === null ? undefined : manualCues[selectedCue];
+  const rawOffset = pickedCue
+    ? calculateOffset(now, pickedCue.start)
+    : null;
+  const syncStatus = !pickedCue
+    ? ""
+    : now <= 0
+      ? "Start playback to sync."
+      : rawOffset !== null && Math.abs(rawOffset) > OFFSET_LIMIT
+        ? "That line is more than 120s from playback."
+        : "";
+  const canSync =
+    !!pickedCue &&
+    now > 0 &&
+    rawOffset !== null &&
+    Math.abs(rawOffset) <= OFFSET_LIMIT;
+  const applyLabel =
+    canSync && rawOffset !== null
+      ? `Sync ${formatOffset(clampOffset(rawOffset))}`
+      : "Select a line to sync";
+  const windowStart = Math.max(
+    0,
+    Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN,
+  );
+  const windowCount = Math.max(
+    8,
+    Math.ceil(viewport / ROW_HEIGHT) + OVERSCAN * 2,
+  );
+  const windowCues = filteredCues.slice(
+    windowStart,
+    windowStart + windowCount,
+  );
+  useEffect(() => {
+    setSelectedCue(null);
+    setSyncNote("");
+  }, [selected, query]);
+  useEffect(() => {
+    if (!open || mode !== "manual") return;
+    const element = list.current;
+    if (!element) return;
+    const measure = () => setViewport(element.clientHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, mode, filteredCues.length]);
+  useEffect(() => {
+    if (!autoScroll || activeCueIndex < 0 || mode !== "manual") return;
+    const element = list.current;
+    if (!element) return;
+    const target = Math.max(
+      0,
+      activeCueIndex * ROW_HEIGHT - element.clientHeight / 2 + ROW_HEIGHT / 2,
+    );
+    element.scrollTop = target;
+    setScrollTop(target);
+  }, [autoScroll, activeCueIndex, mode]);
   const styled =
     typeof selectedTrack?.ass === "string" &&
     selectedTrack.ass.length > 0 &&
@@ -366,18 +451,110 @@ export function SignSync({
                         <button
                           type="button"
                           className="signsync-reset"
-                          onClick={() => applyOffset(0)}
+                          onClick={() => {
+                            setSyncNote("");
+                            applyOffset(0);
+                          }}
                         >
                           Reset
                         </button>
                       </div>
+                      <div className="signsync-cue-tools">
+                        <input
+                          className="signsync-cue-search"
+                          aria-label="Search subtitle lines"
+                          placeholder="Search lines"
+                          value={query}
+                          disabled={!selectedTrack}
+                          onChange={(e) => setQuery(e.target.value)}
+                        />
+                        <label className="signsync-follow-playback">
+                          Follow playback
+                          <input
+                            type="checkbox"
+                            checked={autoScroll}
+                            onChange={(e) => setAutoScroll(e.target.checked)}
+                          />
+                        </label>
+                      </div>
+                      <div
+                        className="signsync-cues"
+                        ref={list}
+                        onScroll={(e) =>
+                          setScrollTop(e.currentTarget.scrollTop)
+                        }
+                      >
+                        {filteredCues.length === 0 ? (
+                          <div className="signsync-cue-empty">
+                            {!selectedTrack
+                              ? "Find subtitles first."
+                              : manualCues.length === 0
+                                ? "This source has no readable lines."
+                                : "No lines match your search."}
+                          </div>
+                        ) : (
+                          <div
+                            className="signsync-cue-spacer"
+                            style={{ height: filteredCues.length * ROW_HEIGHT }}
+                          >
+                            {windowCues.map((cue, offset) => {
+                              const index = windowStart + offset;
+                              const isSelected = selectedCue === index;
+                              const isActive = index === activeCueIndex;
+                              return (
+                                <button
+                                  key={`${index}-${cue.start}`}
+                                  type="button"
+                                  className={`signsync-cue${
+                                    isSelected ? " is-selected" : ""
+                                  }${isActive ? " is-active" : ""}`}
+                                  style={{ top: index * ROW_HEIGHT }}
+                                  aria-pressed={isSelected}
+                                  onClick={() => {
+                                    setSelectedCue(index);
+                                    setSyncNote("");
+                                  }}
+                                >
+                                  <span className="signsync-cue-time">
+                                    {formatClock(cue.start)}
+                                  </span>
+                                  <span className="signsync-cue-text">
+                                    {String(cue.text)}
+                                  </span>
+                                  {delay !== 0 && (
+                                    <span className="signsync-cue-adjusted">
+                                      {formatClock(cue.start + delay)}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                       <button
                         type="button"
                         className="signsync-apply"
-                        disabled
+                        disabled={!canSync}
+                        onClick={() => {
+                          if (!canSync || rawOffset === null) return;
+                          const value = clampOffset(rawOffset);
+                          applyOffset(value);
+                          setSyncNote(`Synced ${formatOffset(value)}`);
+                        }}
                       >
-                        Select a line to sync
+                        {applyLabel}
                       </button>
+                      {syncStatus && (
+                        <p className="signsync-sync-hint" role="status">
+                          {syncStatus}
+                        </p>
+                      )}
+                      {syncNote && (
+                        <p className="signsync-sync-note" role="status">
+                          {syncNote}
+                        </p>
+                      )}
                     </div>
                   </>
                 ) : (

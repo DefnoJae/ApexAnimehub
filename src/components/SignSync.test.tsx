@@ -255,3 +255,218 @@ test("the legacy per-anime delay migrates once to the first track", async () => 
     app.cleanup();
   }
 });
+
+const TWO_TRACKS = {
+  tracks: [
+    {
+      id: "1",
+      label: "Signs A",
+      cues: [
+        { start: 116.1, end: 120, text: "Song lyric line" },
+        { start: 300, end: 305, text: "Later sign" },
+        { start: 400, end: 405, text: "Door sign" },
+      ],
+    },
+    {
+      id: "2",
+      label: "Signs B",
+      cues: [{ start: 50, end: 55, text: "Other source" }],
+    },
+  ],
+  message: "Timing is unverified.",
+};
+
+function cueRow(node: HTMLElement, text: string) {
+  return Array.from(node.querySelectorAll(".signsync-cue")).find((row) =>
+    row.textContent?.includes(text),
+  ) as HTMLElement | undefined;
+}
+
+function setSearch(node: HTMLElement, value: string) {
+  const input = node.querySelector(".signsync-cue-search") as HTMLInputElement;
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!.call(input, value);
+  act(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+}
+
+function goToSettings(node: HTMLElement) {
+  act(() =>
+    (
+      node.querySelector(
+        "[aria-label='Back to SignSync settings']",
+      ) as HTMLButtonElement
+    ).click(),
+  );
+}
+
+function chooseTrack(node: HTMLElement, label: string) {
+  act(() =>
+    (node.querySelector(".styled-select-trigger") as HTMLButtonElement).click(),
+  );
+  const option = Array.from(
+    document.querySelectorAll(".styled-select-option"),
+  ).find((item) => item.textContent?.includes(label)) as HTMLElement;
+  act(() => option.click());
+}
+
+test("click to sync applies playback minus cue start, absolutely", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    await openManual(app.node);
+    act(() => cueRow(app.node, "Song lyric line")!.click());
+    const apply = app.node.querySelector(
+      ".signsync-apply",
+    ) as HTMLButtonElement;
+    expect(apply.textContent).toBe("Sync +6.3s");
+    act(() => apply.click());
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "+6.3s",
+    );
+    app.setTime(128.4);
+    act(() => apply.click());
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "+12.3s",
+    );
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("click to sync supports negative offsets", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    app.setTime(100);
+    await openManual(app.node);
+    act(() => cueRow(app.node, "Song lyric line")!.click());
+    expect(app.node.querySelector(".signsync-apply")?.textContent).toBe(
+      "Sync -16.1s",
+    );
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("a cue beyond the 120s limit cannot be applied", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    await openManual(app.node);
+    act(() => cueRow(app.node, "Later sign")!.click());
+    expect(
+      (app.node.querySelector(".signsync-apply") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(app.node.textContent).toContain("120s");
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("sync stays disabled until playback time is known", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    app.setTime(0);
+    await openManual(app.node);
+    act(() => cueRow(app.node, "Song lyric line")!.click());
+    expect(
+      (app.node.querySelector(".signsync-apply") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(app.node.textContent).toContain("Start playback");
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("search filters cue rows and reports no matches", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    await openManual(app.node);
+    setSearch(app.node, "door");
+    expect(app.node.querySelectorAll(".signsync-cue")).toHaveLength(1);
+    expect(cueRow(app.node, "Door sign")).toBeTruthy();
+    setSearch(app.node, "zzz");
+    expect(app.node.querySelectorAll(".signsync-cue")).toHaveLength(0);
+    expect(app.node.querySelector(".signsync-cue-empty")).not.toBeNull();
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("follow highlights the active cue and never scrolls when filtered out", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    app.setTime(117);
+    await openManual(app.node);
+    expect(cueRow(app.node, "Song lyric line")!.className).toContain(
+      "is-active",
+    );
+    setSearch(app.node, "door");
+    const list = app.node.querySelector(".signsync-cues") as HTMLElement;
+    list.scrollTop = 77;
+    app.setTime(118);
+    expect(list.scrollTop).toBe(77);
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("offsets are isolated by source and episode and restored", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    await openManual(app.node);
+    act(() => cueRow(app.node, "Song lyric line")!.click());
+    act(() =>
+      (
+        app.node.querySelector(".signsync-apply") as HTMLButtonElement
+      ).click(),
+    );
+    goToSettings(app.node);
+    chooseTrack(app.node, "Signs B");
+    act(() =>
+      (
+        app.node.querySelector(".signsync-manual-open") as HTMLButtonElement
+      ).click(),
+    );
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "0.0s",
+    );
+    goToSettings(app.node);
+    chooseTrack(app.node, "Signs A");
+    act(() =>
+      (
+        app.node.querySelector(".signsync-manual-open") as HTMLButtonElement
+      ).click(),
+    );
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "+6.3s",
+    );
+    app.rerender(3);
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "0.0s",
+    );
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("the manual overlay stays open in fullscreen", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    await openManual(app.node);
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: app.node.firstChild,
+    });
+    act(() => document.dispatchEvent(new Event("fullscreenchange")));
+    expect(
+      app.node.querySelector("[data-testid=signsync-manual]"),
+    ).not.toBeNull();
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: null,
+    });
+  } finally {
+    app.cleanup();
+  }
+});
+
