@@ -25,6 +25,7 @@ const OVERSCAN = 4;
 interface Track {
   id: string;
   label: string;
+  kind?: "signs" | "unverified";
   cues: Cue[];
   ass?: string;
 }
@@ -627,6 +628,12 @@ export function SignSync({
                           ))}
                         </StyledSelect>
                       </label>
+                    )}
+                    {selectedTrack?.kind === "unverified" && (
+                      <small className="signsync-hint">
+                        Unverified captions may contain dialogue. Choose
+                        another source above for signs and songs only.
+                      </small>
                     )}
                     <label>
                       Timing{" "}

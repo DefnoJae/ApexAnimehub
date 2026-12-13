@@ -20,6 +20,7 @@ function allowed(raw) {
         "feed.animetosho.net",
       ].includes(u.hostname) &&
         /^\/(?:feed\/)?json$/.test(u.pathname)) ||
+      (u.hostname === "nyaa.si" && u.pathname === "/") ||
       (u.hostname === "api.ani.zip" && u.pathname === "/mappings"))
   );
 }
@@ -105,7 +106,7 @@ function englishScore(track) {
 function makeCues(content, explicitSigns = false) {
   const ass = /\[Events\]/i.test(content);
   const derived = ass ? deriveSignsSongsAss(content) : null;
-  const text = derived?.count ? derived.content : explicitSigns ? content : "";
+  const text = explicitSigns ? content : derived?.count ? derived.content : "";
   return timingCues(text)
     .slice(0, 3000)
     .map((c) => ({
@@ -134,6 +135,191 @@ function styledAss(content, explicitSigns = false) {
   return result && Buffer.byteLength(result, "utf8") <= 350000
     ? result
     : undefined;
+}
+function classify(content, explicitSigns) {
+  const ass = /\[Events\]/i.test(content);
+  const derived = ass ? deriveSignsSongsAss(content) : null;
+  const out = [];
+  if (explicitSigns) {
+    const cues = makeCues(content, true);
+    if (cues.length)
+      out.push({ suffix: "", kind: "signs", cues, ass: styledAss(content, true) });
+    return out;
+  }
+  if (derived?.count) {
+    const cues = makeCues(content, false);
+    if (cues.length) {
+      out.push({ suffix: "", kind: "signs", cues, ass: styledAss(content, false) });
+      const full = makeCues(content, true);
+      // Big mixed tracks are useful as full captions too; tiny sign-only
+      // tracks would only duplicate what is already displayed.
+      if (full.length >= 5 && full.length > cues.length)
+        out.push({
+          suffix: "-captions",
+          kind: "unverified",
+          cues: full,
+          ass: styledAss(content, true),
+        });
+      return out;
+    }
+  }
+  const cues = makeCues(content, true);
+  if (cues.length)
+    out.push({
+      suffix: "",
+      kind: "unverified",
+      cues,
+      ass: styledAss(content, true),
+    });
+  return out;
+}
+async function torrentTracks(torrent, episode, season, signal, release, prefix) {
+  const out = [];
+  for (const a of episodeAttachments(torrent, episode, season).slice(0, 8)) {
+    const meta = a.info || {},
+      name = String(meta.name || meta.title || ""),
+      label = name || "English",
+      lang = String(meta.lang || meta.language_code || meta.language || ""),
+      isNonEnglish = lang && !/^(eng|en|english)$/i.test(lang);
+    if (isNonEnglish && !/\benglish\b/i.test(name)) continue;
+    const n = Number(a.id);
+    if (!Number.isSafeInteger(n) || n <= 0) continue;
+    const explicit =
+      /signs?|songs?|lyrics?|karaoke|forced/i.test(label) ||
+      meta.forced === true;
+    const type = String(meta.codec || meta.format || "ass").toLowerCase();
+    if (!explicit && !/ass|ssa|srt|vtt|subrip|webvtt/.test(type)) continue;
+    try {
+      const url =
+        a.url ||
+        "https://animetosho.org/storage/attach/" +
+          n.toString(16).padStart(8, "0") +
+          "/subtitle.ass.xz";
+      const bytes = await read(url, signal);
+      const content =
+        bytes.subarray(0, 6).toString("hex") === "fd377a585a00"
+          ? require("./seasubs-xz.cjs").decode(bytes)
+          : bytes.toString("utf8");
+      for (const item of classify(content, explicit)) {
+        const title = String(release || "Subtitle release").slice(0, 180);
+        out.push({
+          id: String(n) + item.suffix,
+          kind: item.kind,
+          label:
+            (explicit
+              ? label
+              : item.kind === "signs"
+                ? "Signs & Songs (extracted)"
+                : "Unverified captions") +
+            " · " +
+            (prefix || "") +
+            title,
+          cues: item.cues,
+          ass: item.ass,
+        });
+      }
+    } catch {
+      /* One unavailable attachment must not replace a working track. */
+    }
+    if (out.length >= 4) break;
+  }
+  if (out.some((track) => track.ass)) {
+    const fonts = await releaseFonts(torrent, signal);
+    if (fonts.length) out[0].fonts = fonts;
+  }
+  return out;
+}
+function decodeXml(value) {
+  return String(value)
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (_, n) => {
+      const code =
+        n[0].toLowerCase() === "x" ? parseInt(n.slice(1), 16) : Number(n);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+function parseNyaaRss(xml, episode) {
+  if (xml.length > 1000000 || !/<rss\b/i.test(xml)) return [];
+  const out = [],
+    seen = new Set();
+  for (const item of xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || []) {
+    const title = decodeXml(
+      item.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "",
+    );
+    const id = Number(
+      item.match(/<guid\b[^>]*>https:\/\/nyaa\.si\/view\/(\d+)<\/guid>/i)?.[1] ||
+        0,
+    );
+    const hash =
+      item
+        .match(/<nyaa:infoHash>([0-9a-f]{40})<\/nyaa:infoHash>/i)?.[1]
+        ?.toLowerCase() || "";
+    const range = title.match(
+      /(?:[ _]-[ _]|\bEpisode\s+|\bE)(\d{1,3})(?:\s*[-~]\s*(\d{1,3}))?(?=[\s[._(]|$)/i,
+    );
+    if (!id || !hash || !title || seen.has(id)) continue;
+    if (
+      range &&
+      (range[2]
+        ? episode < Number(range[1]) || episode > Number(range[2])
+        : episode !== Number(range[1]))
+    )
+      continue;
+    seen.add(id);
+    out.push({ id, title, hash });
+  }
+  return out;
+}
+async function nyaaTracks(title, episode, season, signal) {
+  if (!title) return [];
+  const xml = (
+    await read(
+      "https://nyaa.si/?page=rss&c=1_2&f=0&q=" + encodeURIComponent(title),
+      signal,
+    )
+  ).toString("utf8");
+  const words = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .filter((word) => word.length > 2);
+  const rows = parseNyaaRss(xml, episode)
+    .filter((row) => {
+      const haystack = row.title.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+      return words.every((word) => haystack.split(" ").includes(word));
+    })
+    .sort(
+      (a, b) =>
+        Number(/dual|multi.?audio|signs|songs/i.test(b.title)) -
+        Number(/dual|multi.?audio|signs|songs/i.test(a.title)),
+    )
+    .slice(0, 8);
+  const results = await Promise.allSettled(
+    rows.map(async (row) => {
+      const detail = await json(
+        "https://feed.animetosho.xyz/json?show=torrent&nyaa_id=" + row.id,
+        signal,
+      );
+      if (Number(detail?.nyaa_id) !== row.id) return [];
+      if (String(detail?.info_hash || "").toLowerCase() !== row.hash) return [];
+      return torrentTracks(
+        detail,
+        episode,
+        season,
+        signal,
+        row.title,
+        "Nyaa · ",
+      );
+    }),
+  );
+  return results.flatMap((result) =>
+    result.status === "fulfilled" ? result.value : [],
+  );
 }
 async function releaseFonts(torrent, signal) {
   const files = [
@@ -174,131 +360,103 @@ async function search(id, episode) {
     if (Number(mapping.mappings?.anilist_id) !== id)
       throw new Error("Anime identity could not be verified");
     const info = mapping.episodes?.[String(episode)],
-      eid = Number(info?.anidbEid);
-    if (!Number.isSafeInteger(eid) || eid <= 0)
+      eid = Number(info?.anidbEid),
+      season = Number(info?.seasonNumber) || 1;
+    const title = String(
+      mapping.titles?.en ||
+        mapping.titles?.["x-jat"] ||
+        mapping.titles?.ja ||
+        "",
+    ).trim();
+    const tracks = [];
+    let reached = false;
+    if (Number.isSafeInteger(eid) && eid > 0) {
+      for (const host of ["feed.animetosho.xyz", "feed.animetosho.org"]) {
+        try {
+          const feed = await json(
+            "https://" +
+              host +
+              (host.endsWith(".xyz") ? "/feed/json" : "/json") +
+              "?eid=" +
+              eid,
+            signal,
+          );
+          if (!Array.isArray(feed))
+            throw new Error("Invalid subtitle response");
+          reached = true;
+          const entries = feed
+            .filter(
+              (e) =>
+                Number(e.anidb_eid) === eid &&
+                (!e.status ||
+                  e.status === "complete" ||
+                  e.status === "unknown"),
+            )
+            .sort(
+              (a, b) =>
+                Number(/dual|dub|multi.?audio/i.test(b.title || "")) -
+                Number(/dual|dub|multi.?audio/i.test(a.title || "")),
+            )
+            .slice(0, 6);
+          // Keep scanning releases: users want alternatives in the source
+          // dropdown, not just the first release that happens to have a track.
+          for (
+            let offset = 0;
+            offset < entries.length && tracks.length < 8;
+            offset += 3
+          ) {
+            const results = await Promise.allSettled(
+              entries.slice(offset, offset + 3).map(async (entry) => {
+                if (!Number.isSafeInteger(Number(entry.id))) return [];
+                const torrent = await json(
+                  "https://" + host + "/json?show=torrent&id=" + entry.id,
+                  signal,
+                );
+                return torrentTracks(
+                  torrent,
+                  episode,
+                  season,
+                  signal,
+                  entry.title,
+                  "",
+                );
+              }),
+            );
+            for (const result of results)
+              if (result.status === "fulfilled") tracks.push(...result.value);
+          }
+          if (tracks.length) break;
+        } catch {
+          if (signal.aborted) break;
+        }
+      }
+    }
+    if (!tracks.length && title) {
+      try {
+        const fallback = await nyaaTracks(title, episode, season, signal);
+        reached = true;
+        tracks.push(...fallback);
+      } catch {
+        /* Nyaa is a fallback; keep the AniDB result if it worked. */
+      }
+    }
+    const hasMapping = Number.isSafeInteger(eid) && eid > 0;
+    if (!tracks.length && !hasMapping && !title)
       return {
         fonts: [],
         tracks: [],
         message: "No episode mapping is available for subtitle search.",
       };
-    const season = Number(info.seasonNumber) || 1;
-    const tracks = [];
-    let reached = false;
-    for (const host of ["feed.animetosho.xyz", "feed.animetosho.org"]) {
-      try {
-        const feed = await json(
-          "https://" +
-            host +
-            (host.endsWith(".xyz") ? "/feed/json" : "/json") +
-            "?eid=" +
-            eid,
-          signal,
-        );
-        if (!Array.isArray(feed)) throw new Error("Invalid subtitle response");
-        reached = true;
-        const entries = feed
-          .filter(
-            (e) =>
-              Number(e.anidb_eid) === eid &&
-              (!e.status ||
-                e.status === "complete" ||
-                e.status === "unknown"),
-          )
-          .sort(
-            (a, b) =>
-              Number(/dual|dub|multi.?audio/i.test(b.title || "")) -
-              Number(/dual|dub|multi.?audio/i.test(a.title || "")),
-          )
-          .slice(0, 6);
-        for (
-          let offset = 0;
-          offset < entries.length && !tracks.length;
-          offset += 3
-        ) {
-          const results = await Promise.allSettled(
-            entries.slice(offset, offset + 3).map(async (entry) => {
-              if (!Number.isSafeInteger(Number(entry.id))) return [];
-              const torrent = await json(
-                "https://" + host + "/json?show=torrent&id=" + entry.id,
-                signal,
-              );
-              const out = [];
-              for (const a of episodeAttachments(
-                torrent,
-                episode,
-                season,
-              ).slice(0, 8)) {
-                const meta = a.info || {},
-                  name = String(meta.name || meta.title || ""),
-                  label = name || "English",
-                  lang = String(
-                    meta.lang || meta.language_code || meta.language || "",
-                  ),
-                  // Only exclude tracks explicitly tagged as another language.
-                  // Fansub releases frequently omit language tags, so an
-                  // untagged track is still a candidate; englishScore ranks it.
-                  // A missing display name must not fabricate an "English"
-                  // label that overrules an explicit non-English tag.
-                  isNonEnglish = lang && !/^(eng|en|english)$/i.test(lang);
-                if (isNonEnglish && !/\benglish\b/i.test(name)) continue;
-                const n = Number(a.id);
-                if (!Number.isSafeInteger(n) || n <= 0) continue;
-                // Treat forced tracks as explicit so all their dialogue becomes
-                // cues (SeaSubs injects the full forced track, including forced
-                // subtitles at timestamps where no sign-style text exists).
-                const explicit =
-                  /signs?|songs?|lyrics?|karaoke|forced/i.test(label) ||
-                  meta.forced === true;
-                const type = String(
-                  meta.codec || meta.format || "ass",
-                ).toLowerCase();
-                if (!explicit && !/ass|ssa/.test(type)) continue;
-                try {
-                  const url =
-                    a.url ||
-                    "https://animetosho.org/storage/attach/" +
-                      n.toString(16).padStart(8, "0") +
-                      "/subtitle.ass.xz";
-                  const bytes = await read(url, signal);
-                  const content =
-                    bytes.subarray(0, 6).toString("hex") === "fd377a585a00"
-                      ? require("./seasubs-xz.cjs").decode(bytes)
-                      : bytes.toString("utf8");
-                  const cues = makeCues(content, explicit);
-                  if (cues.length)
-                    out.push({
-                      id: String(n),
-                      label:
-                        (explicit ? label : "Signs & Songs (extracted)") +
-                        " · " +
-                        String(entry.title || "Subtitle release").slice(0, 180),
-                      cues,
-                      ass: styledAss(content, explicit),
-                    });
-                } catch {
-                  /* One unavailable attachment must not replace a working track. */
-                }
-                if (out.length >= 2) break;
-              }
-              if (out.some((track) => track.ass)) {
-                const fonts = await releaseFonts(torrent, signal);
-                if (fonts.length) out[0].fonts = fonts;
-              }
-              return out;
-            }),
-          );
-          for (const result of results)
-            if (result.status === "fulfilled") tracks.push(...result.value);
-        }
-        if (tracks.length) break;
-      } catch {
-        if (signal.aborted) break;
-      }
-    }
     if (!reached)
       throw new Error(
         "Subtitle sources are unavailable. Please try again later.",
       );
+    if (!tracks.length)
+      return {
+        fonts: [],
+        tracks: [],
+        message: "No readable English subtitle track was found for this episode.",
+      };
     const fonts = [];
     let fontBytes = 0;
     for (const track of tracks) {
@@ -313,15 +471,21 @@ async function search(id, episode) {
     const deduped = [
       ...new Map(tracks.map((track) => [track.id, track])).values(),
     ];
-    // Prefer tracks whose cues are actually English, so a Russian/Signs track
-    // with misleading metadata doesn't become the default selection.
-    deduped.sort((a, b) => englishScore(b) - englishScore(a));
+    // Prefer real signs over full captions, then actual English over a
+    // Russian/Signs track with misleading metadata.
+    deduped.sort(
+      (a, b) =>
+        Number(b.kind === "signs") - Number(a.kind === "signs") ||
+        englishScore(b) - englishScore(a),
+    );
     const value = {
       fonts,
-      tracks: deduped.slice(0, 6),
-      message: tracks.length
+      tracks: deduped.slice(0, 8),
+      message: deduped.some((track) => track.kind === "signs")
         ? "Timing is unverified. Adjust it to match this video."
-        : "No readable English Signs & Songs track was found for this episode.",
+        : deduped.length
+          ? "Unverified captions may contain dialogue. Adjust the timing to match this video."
+          : "No readable English subtitle track was found for this episode.",
     };
     if (cache.size >= 50) cache.delete(cache.keys().next().value);
     cache.set(key, { at: Date.now(), value });

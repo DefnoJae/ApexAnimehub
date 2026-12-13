@@ -366,6 +366,222 @@ test("invalid requests fail without contacting providers", async () => {
   assert.match(body, /Invalid/);
 });
 
+test("a full dialogue track with no sign evidence is offered as unverified captions", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const full =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,Hello there\n" +
+    "Dialogue: 0,0:00:14.00,0:00:17.00,Default,,0,0,0,,How are you\n" +
+    "Dialogue: 0,0:00:18.00,0:00:21.00,Default,,0,0,0,,Fine thanks\n";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987670 },
+        episodes: { "1": { anidbEid: 70001, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid"))
+      return Response.json([
+        { id: 9001, anidb_eid: 70001, status: "complete", title: "Show S01E01" },
+      ]);
+    if (u.searchParams.get("show"))
+      return Response.json({
+        files: [
+          {
+            filename: "Show S01E01.mkv",
+            attachments: [
+              {
+                id: 456,
+                type: "subtitle",
+                info: { language_code: "eng", format: "ASS", name: "English" },
+                url: "https://storage.animetosho.net/attachments/002/full.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net") return new Response(full);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987670, 1);
+    assert.equal(result.tracks.length, 1);
+    assert.equal(result.tracks[0].kind, "unverified");
+    assert.match(result.tracks[0].label, /Unverified captions/);
+    assert.equal(result.tracks[0].cues.length, 3);
+  } finally {
+    global.fetch = before;
+  }
+});
+test("a generated signs track also offers its full captions as unverified", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const mixed =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}A street sign\n" +
+    "Dialogue: 0,0:00:14.00,0:00:17.00,Default,,0,0,0,,Hello there\n" +
+    "Dialogue: 0,0:00:18.00,0:00:21.00,Default,,0,0,0,,How are you\n" +
+    "Dialogue: 0,0:00:22.00,0:00:25.00,Default,,0,0,0,,Fine thanks\n" +
+    "Dialogue: 0,0:00:26.00,0:00:29.00,Default,,0,0,0,,See you\n" +
+    "Dialogue: 0,0:00:30.00,0:00:33.00,Default,,0,0,0,,Good night\n";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987672 },
+        episodes: { "1": { anidbEid: 70002, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid"))
+      return Response.json([
+        { id: 9002, anidb_eid: 70002, status: "complete", title: "Show S01E01" },
+      ]);
+    if (u.searchParams.get("show"))
+      return Response.json({
+        files: [
+          {
+            filename: "Show S01E01.mkv",
+            attachments: [
+              {
+                id: 457,
+                type: "subtitle",
+                info: { language_code: "eng", format: "ASS", name: "English" },
+                url: "https://storage.animetosho.net/attachments/002/mixed.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net") return new Response(mixed);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987672, 1);
+    assert.deepEqual(
+      result.tracks.map((track) => track.kind),
+      ["signs", "unverified"],
+    );
+    assert.equal(result.tracks[0].cues.length, 1);
+    assert.equal(result.tracks[1].cues.length, 6);
+    assert.notEqual(result.tracks[0].id, result.tracks[1].id);
+  } finally {
+    global.fetch = before;
+  }
+});
+test("search keeps alternative releases instead of stopping after the first match", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const entries = [1, 2, 3, 4].map((n) => ({
+    id: 1000 + n,
+    anidb_eid: 70003,
+    status: "complete",
+    title: "Show S01E01 release " + n,
+  }));
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987673 },
+        episodes: { "1": { anidbEid: 70003, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid")) return Response.json(entries);
+    if (u.searchParams.get("show")) {
+      const n = Number(u.searchParams.get("id")) - 1000;
+      return Response.json({
+        files: [
+          {
+            filename: "Show S01E01.mkv",
+            attachments: [
+              {
+                id: 500 + n,
+                type: "subtitle",
+                info: {
+                  language_code: "eng",
+                  format: "ASS",
+                  name: "English " + n,
+                },
+                url:
+                  "https://storage.animetosho.net/attachments/004/" + n + ".ass",
+              },
+            ],
+          },
+        ],
+      });
+    }
+    if (u.hostname === "storage.animetosho.net") {
+      const n = (u.pathname.match(/(\d+)\.ass$/) || [])[1] || "";
+      return new Response(
+        header +
+          "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}Sign " +
+          n +
+          "\n",
+      );
+    }
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987673, 1);
+    assert.equal(new Set(result.tracks.map((track) => track.id)).size, 4);
+  } finally {
+    global.fetch = before;
+  }
+});
+test("Nyaa fallback finds subtitles when the AniDB episode mapping is missing", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const sign =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}A street sign\n";
+  const hash = "a".repeat(40);
+  const xml =
+    '<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel><item>' +
+    "<title>Show Title S01E01 1080p Dual Audio</title>" +
+    "<guid>https://nyaa.si/view/123</guid>" +
+    "<nyaa:infoHash>" +
+    hash +
+    "</nyaa:infoHash></item></channel></rss>";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987674 },
+        titles: { en: "Show Title" },
+        episodes: {},
+      });
+    if (u.hostname === "nyaa.si") return new Response(xml);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("nyaa_id"))
+      return Response.json({
+        nyaa_id: 123,
+        info_hash: hash,
+        files: [
+          {
+            filename: "Show Title S01E01.mkv",
+            attachments: [
+              {
+                id: 601,
+                type: "subtitle",
+                info: { language_code: "eng", format: "ASS", name: "English" },
+                url: "https://storage.animetosho.net/attachments/005/nyaa.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net") return new Response(sign);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987674, 1);
+    assert.equal(result.tracks.length, 1);
+    assert.equal(result.tracks[0].id, "601");
+  } finally {
+    global.fetch = before;
+  }
+});
 test("SeaSubs bounded XZ decoder validates compressed subtitle integrity", () => {
   const { decode } = require("./seasubs-xz.cjs");
   const bytes = Buffer.from(
@@ -442,4 +658,20 @@ test("default track selection prefers English over Russian cues", () => {
   deduped.sort((a, b) => englishScore(b) - englishScore(a));
   assert.equal(deduped[0].id, "3405697342", "English track should be first");
   assert.equal(deduped[1].id, "3735929054", "Russian track should be second");
+});
+
+test("search without an episode mapping and no source title is friendly", async () => {
+  const before = global.fetch;
+  global.fetch = async () =>
+    Response.json({
+      mappings: { anilist_id: 987699 },
+      episodes: {},
+    });
+  try {
+    const result = await search(987699, 1);
+    assert.equal(result.tracks.length, 0);
+    assert.match(result.message, /No episode mapping/);
+  } finally {
+    global.fetch = before;
+  }
 });
