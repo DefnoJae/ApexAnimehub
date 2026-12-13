@@ -142,6 +142,9 @@ function mountSignSync(options: { tracks?: unknown; clear?: boolean } = {}) {
       time = value;
       act(() => jest.advanceTimersByTime(200));
     },
+    setTimeSilently(value: number) {
+      time = value;
+    },
     rerender: render,
     cleanup() {
       act(() => root.unmount());
@@ -328,6 +331,25 @@ test("click to sync applies playback minus cue start, absolutely", async () => {
     act(() => apply.click());
     expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
       "+12.3s",
+    );
+  } finally {
+    app.cleanup();
+  }
+});
+
+test("sync reads the live player clock at click time", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    await openManual(app.node);
+    act(() => cueRow(app.node, "Song lyric line")!.click());
+    app.setTimeSilently(122.9);
+    act(() =>
+      (
+        app.node.querySelector(".signsync-apply") as HTMLButtonElement
+      ).click(),
+    );
+    expect(app.node.querySelector(".signsync-offset-value")?.textContent).toBe(
+      "+6.8s",
     );
   } finally {
     app.cleanup();

@@ -253,6 +253,11 @@ export function SignSync({
   }, [selected, query, tracks]);
   useEffect(() => {
     if (!open || mode !== "manual") return;
+    setScrollTop(0);
+    if (list.current) list.current.scrollTop = 0;
+  }, [open, mode]);
+  useEffect(() => {
+    if (!open || mode !== "manual") return;
     const element = list.current;
     if (!element) return;
     const measure = () => setViewport(element.clientHeight);
@@ -408,6 +413,7 @@ export function SignSync({
                           type="button"
                           className="signsync-rewind"
                           aria-label="Rewind 5 seconds"
+                          disabled={!transport}
                           onClick={() => clock.current.transport?.seekBy(-5)}
                         >
                           −5s
@@ -418,6 +424,7 @@ export function SignSync({
                           aria-label={
                             paused ? "Resume playback" : "Pause playback"
                           }
+                          disabled={!transport}
                           onClick={() => clock.current.transport?.togglePlay()}
                         >
                           {paused ? "Play" : "Pause"}
@@ -426,6 +433,7 @@ export function SignSync({
                           type="button"
                           className="signsync-forward"
                           aria-label="Forward 5 seconds"
+                          disabled={!transport}
                           onClick={() => clock.current.transport?.seekBy(5)}
                         >
                           +5s
@@ -541,8 +549,17 @@ export function SignSync({
                         className="signsync-apply"
                         disabled={!canSync}
                         onClick={() => {
-                          if (!canSync || rawOffset === null) return;
-                          const value = clampOffset(rawOffset);
+                          const live = clock.current.position();
+                          if (
+                            !pickedCue ||
+                            !Number.isFinite(live) ||
+                            live <= 0
+                          )
+                            return;
+                          const raw = calculateOffset(live, pickedCue.start);
+                          if (Math.abs(raw) > OFFSET_LIMIT) return;
+                          const value = clampOffset(raw);
+                          setNow(live);
                           applyOffset(value);
                           setSyncNote(`Synced ${formatOffset(value)}`);
                         }}

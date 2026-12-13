@@ -180,6 +180,7 @@
   right: 0;
   width: 100%;
   height: 56px;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
