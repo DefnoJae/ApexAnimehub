@@ -627,6 +627,13 @@ function EpisodePlayer(props: PlayerProps & {
             language={audio}
             root={dialog}
             position={() => video.current?.currentTime || 0}
+            transport={{
+              seekBy: (seconds) =>
+                seek((video.current?.currentTime || 0) + seconds),
+              seek,
+              togglePlay: toggle,
+              paused: () => video.current?.paused ?? true,
+            }}
           />
         </div>
       </header>

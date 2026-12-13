@@ -452,6 +452,18 @@ export default function AniPmPlayer(props: PlayerProps) {
           language={playingEntry.lang}
           root={dialog}
           position={() => clock.current}
+          transport={{
+            seekBy: (seconds) => {
+              void command((player) => player.seekBy(seconds));
+            },
+            seek: (seconds) => {
+              void command((player) => player.seek(seconds));
+            },
+            togglePlay: () => {
+              void command((player) => player.togglePlay());
+            },
+            paused: () => instance.current?.state?.paused ?? false,
+          }}
         />
         <button
           className="player-header-icon"
