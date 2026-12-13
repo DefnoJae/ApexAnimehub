@@ -56,6 +56,98 @@
   font-weight: 700;
   padding: 11px;
 }
+.signsync-panel .signsync-manual-open {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #ffffff24;
+  background: #ffffff0f;
+  color: inherit;
+  font-weight: 700;
+}
+.signsync-manual {
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  left: auto;
+  width: min(420px, calc(100vw - 32px));
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.signsync-manual header {
+  gap: 10px;
+}
+.signsync-manual header h2 {
+  flex: 1;
+  text-align: center;
+}
+.signsync-manual-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+  padding-top: 4px;
+}
+.signsync-transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.signsync-transport button {
+  border: 1px solid #ffffff24;
+  background: #ffffff10;
+  color: inherit;
+  font-weight: 700;
+}
+.signsync-clock {
+  margin-left: auto;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.signsync-offset-block {
+  padding: 10px;
+  border-radius: 14px;
+  background: #ffffff0b;
+  text-align: center;
+}
+.signsync-offset-value {
+  color: #d9c6ff;
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.signsync-fine {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.signsync-fine button {
+  padding: 9px 4px;
+  border: 1px solid #ffffff20;
+  background: #ffffff0b;
+  color: inherit;
+}
+.signsync-apply {
+  width: 100%;
+  padding: 11px;
+  background: #9e57e6;
+  color: white;
+  font-weight: 800;
+}
+@media (max-width: 720px) {
+  .signsync-manual {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+  }
+}
 .signsync-panel button:disabled {
   opacity: 0.55;
 }
@@ -133,8 +225,8 @@
   border-radius: 4px;
   background: #0008;
 }
-.apex-native-player:fullscreen .signsync-panel,
-.apex-native-player:-webkit-full-screen .signsync-panel {
+.apex-native-player:fullscreen .signsync-panel:not(.signsync-manual),
+.apex-native-player:-webkit-full-screen .signsync-panel:not(.signsync-manual) {
   display: none;
 }
 @keyframes signsync-in {

@@ -4,6 +4,16 @@ import { createPortal } from "react-dom";
 import { Captions, Sparkles, X } from "lucide-react";
 import "./signSync.css";
 import { StyledSigns } from "./StyledSigns";
+import {
+  OFFSET_LIMIT,
+  clampOffset,
+  clearSavedOffset,
+  formatClock,
+  formatOffset,
+  offsetStorageKey,
+  readSavedOffset,
+  writeSavedOffset,
+} from "../utils/signSyncOffset";
 interface Cue {
   start: number;
   end: number;
@@ -15,18 +25,26 @@ interface Track {
   cues: Cue[];
   ass?: string;
 }
+interface Transport {
+  seekBy(seconds: number): void;
+  seek(seconds: number): void;
+  togglePlay(): void;
+  paused(): boolean;
+}
 export function SignSync({
   animeId,
   episode,
   language,
   root,
   position,
+  transport,
 }: {
   animeId: number;
   episode: number;
   language: string;
   root: RefObject<HTMLDivElement>;
   position: () => number;
+  transport?: Transport;
 }) {
   const settingKey = `apex_signsync_v1_${animeId}_${language}`;
   const saved = () => {
@@ -44,16 +62,29 @@ export function SignSync({
     [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const [delay, setDelay] = useState<number>(() =>
-    Math.max(-120, Math.min(120, Number(saved().delay) || 0)),
-  );
+  const [delay, setDelay] = useState(0);
   const [follow, setFollow] = useState<boolean>(() => saved().follow === true);
+  const [mode, setMode] = useState<"settings" | "manual">("settings");
+  const [now, setNow] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState<string[]>([]);
   const button = useRef<HTMLButtonElement>(null),
     close = useRef<HTMLButtonElement>(null),
     request = useRef<AbortController>();
   const currentPosition = useRef(position);
   currentPosition.current = position;
+  const clock = useRef({ position, transport });
+  clock.current = { position, transport };
+  const activeKey = selected
+    ? offsetStorageKey(animeId, episode, language, selected)
+    : "";
+  const applyOffset = (value: number) => {
+    const next = clampOffset(value);
+    setDelay(next);
+    if (!activeKey) return;
+    if (next === 0) clearSavedOffset(activeKey);
+    else writeSavedOffset(activeKey, next);
+  };
   const search = async () => {
     request.current?.abort();
     const abort = new AbortController();
@@ -109,9 +140,51 @@ export function SignSync({
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(settingKey, JSON.stringify({ delay, follow }));
+      localStorage.setItem(settingKey, JSON.stringify({ ...saved(), follow }));
     } catch {}
-  }, [settingKey, delay, follow]);
+  }, [settingKey, follow]);
+  useEffect(() => {
+    if (!selected) {
+      setDelay(0);
+      return;
+    }
+    const key = offsetStorageKey(animeId, episode, language, selected);
+    const stored = readSavedOffset(key);
+    if (stored !== 0) {
+      setDelay(stored);
+      return;
+    }
+    const legacy = saved();
+    const legacyDelay = Number(legacy.delay);
+    if (
+      legacy.delayMigrated !== true &&
+      Number.isFinite(legacyDelay) &&
+      legacyDelay !== 0
+    ) {
+      const migrated = clampOffset(legacyDelay);
+      writeSavedOffset(key, migrated);
+      try {
+        localStorage.setItem(
+          settingKey,
+          JSON.stringify({ ...legacy, delayMigrated: true }),
+        );
+      } catch {}
+      setDelay(migrated);
+      return;
+    }
+    setDelay(0);
+  }, [selected, episode, language, animeId, settingKey, tracks]);
+  useEffect(() => {
+    if (!open || mode !== "manual") return;
+    const tick = () => {
+      const time = clock.current.position();
+      setNow(Number.isFinite(time) ? time : 0);
+      setPaused(clock.current.transport?.paused() ?? false);
+    };
+    tick();
+    const timer = window.setInterval(tick, 150);
+    return () => clearInterval(timer);
+  }, [open, mode]);
   const selectedTrack = tracks.find((track) => track.id === selected);
   const styled =
     typeof selectedTrack?.ass === "string" &&
@@ -153,7 +226,7 @@ export function SignSync({
       }
     };
     const fullscreen = () => {
-      if (document.fullscreenElement) setOpen(false);
+      if (document.fullscreenElement && mode === "settings") setOpen(false);
     };
     document.addEventListener("keydown", key, true);
     document.addEventListener("fullscreenchange", fullscreen);
@@ -161,7 +234,7 @@ export function SignSync({
       document.removeEventListener("keydown", key, true);
       document.removeEventListener("fullscreenchange", fullscreen);
     };
-  }, [open]);
+  }, [open, mode]);
   return (
     <>
       <button
@@ -206,110 +279,215 @@ export function SignSync({
             )}
             {open && (
               <section
-                className="signsync-panel"
+                className={`signsync-panel${
+                  mode === "manual" ? " signsync-manual" : ""
+                }`}
                 role="dialog"
-                aria-label="SignSync subtitle tools"
+                aria-label={
+                  mode === "manual"
+                    ? "SignSync manual sync"
+                    : "SignSync subtitle tools"
+                }
+                data-testid={mode === "manual" ? "signsync-manual" : undefined}
               >
-                <header>
-                  <h2>SignSync</h2>
-                  <button
-                    ref={close}
-                    type="button"
-                    aria-label="Close SignSync"
-                    onClick={() => {
-                      setOpen(false);
-                      button.current?.focus();
-                    }}
-                  >
-                    <X size={18} />
-                  </button>
-                </header>
-                <p>English · Signs &amp; Songs</p>
-                <button
-                  className="signsync-find"
-                  disabled={busy}
-                  onClick={() => void search()}
-                >
-                  {busy ? "Searching…" : "Find subtitles"}
-                </button>
-                {message && <p role="status">{message}</p>}
-                {tracks.length > 0 && (
-                  <label>
-                    Subtitle source
-                    <StyledSelect
-                      value={selected}
-                      onChange={(e) => {
-                        setSelected(e.target.value);
-                        setStyledFailed(false);
+                {mode === "manual" ? (
+                  <>
+                    <header>
+                      <button
+                        type="button"
+                        aria-label="Back to SignSync settings"
+                        onClick={() => setMode("settings")}
+                      >
+                        ‹
+                      </button>
+                      <h2>Manual sync</h2>
+                      <button
+                        ref={close}
+                        type="button"
+                        aria-label="Close SignSync"
+                        onClick={() => {
+                          setOpen(false);
+                          button.current?.focus();
+                        }}
+                      >
+                        <X size={18} />
+                      </button>
+                    </header>
+                    <div className="signsync-manual-body">
+                      <div className="signsync-transport">
+                        <button
+                          type="button"
+                          className="signsync-rewind"
+                          aria-label="Rewind 5 seconds"
+                          onClick={() => clock.current.transport?.seekBy(-5)}
+                        >
+                          −5s
+                        </button>
+                        <button
+                          type="button"
+                          className="signsync-play"
+                          aria-label={
+                            paused ? "Resume playback" : "Pause playback"
+                          }
+                          onClick={() => clock.current.transport?.togglePlay()}
+                        >
+                          {paused ? "Play" : "Pause"}
+                        </button>
+                        <button
+                          type="button"
+                          className="signsync-forward"
+                          aria-label="Forward 5 seconds"
+                          onClick={() => clock.current.transport?.seekBy(5)}
+                        >
+                          +5s
+                        </button>
+                        <span className="signsync-clock" aria-live="off">
+                          {formatClock(now)}
+                        </span>
+                      </div>
+                      <div className="signsync-offset-block">
+                        <small>Offset</small>
+                        <div className="signsync-offset-value">
+                          {formatOffset(delay)}
+                        </div>
+                      </div>
+                      <div className="signsync-fine">
+                        {[-0.5, -0.1, 0.1, 0.5].map((step) => (
+                          <button
+                            key={step}
+                            type="button"
+                            data-step={String(step)}
+                            onClick={() => applyOffset(delay + step)}
+                          >
+                            {step > 0 ? "+" : ""}
+                            {step.toFixed(1)}s
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="signsync-reset"
+                          onClick={() => applyOffset(0)}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="signsync-apply"
+                        disabled
+                      >
+                        Select a line to sync
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <header>
+                      <h2>SignSync</h2>
+                      <button
+                        ref={close}
+                        type="button"
+                        aria-label="Close SignSync"
+                        onClick={() => {
+                          setOpen(false);
+                          button.current?.focus();
+                        }}
+                      >
+                        <X size={18} />
+                      </button>
+                    </header>
+                    <p>English · Signs &amp; Songs</p>
+                    <button
+                      className="signsync-find"
+                      disabled={busy}
+                      onClick={() => void search()}
+                    >
+                      {busy ? "Searching…" : "Find subtitles"}
+                    </button>
+                    <button
+                      className="signsync-manual-open"
+                      onClick={() => setMode("manual")}
+                    >
+                      Manual sync
+                    </button>
+                    {message && <p role="status">{message}</p>}
+                    {tracks.length > 0 && (
+                      <label>
+                        Subtitle source
+                        <StyledSelect
+                          value={selected}
+                          onChange={(e) => {
+                            setSelected(e.target.value);
+                            setStyledFailed(false);
+                          }}
+                        >
+                          <option value="">Off</option>
+                          {tracks.map((track) => (
+                            <option key={track.id} value={track.id}>
+                              {track.label}
+                            </option>
+                          ))}
+                        </StyledSelect>
+                      </label>
+                    )}
+                    <label>
+                      Timing{" "}
+                      <input
+                        aria-label="SignSync timing in seconds"
+                        type="number"
+                        min={-120}
+                        max={120}
+                        step={0.1}
+                        value={delay}
+                        onChange={(e) =>
+                          applyOffset(Number(e.target.value) || 0)
+                        }
+                      />
+                    </label>
+                    <input
+                      aria-label="Adjust SignSync timing"
+                      type="range"
+                      min={-10}
+                      max={10}
+                      step={0.1}
+                      value={Math.max(-10, Math.min(10, delay))}
+                      onChange={(e) => applyOffset(Number(e.target.value))}
+                    />
+                    <small>
+                      Positive seconds show text later.{" "}
+                      <button type="button" onClick={() => applyOffset(0)}>
+                        Reset
+                      </button>
+                    </small>
+                    <label className="signsync-follow">
+                      Follow next episode
+                      <input
+                        type="checkbox"
+                        checked={follow}
+                        onChange={(e) => setFollow(e.target.checked)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        request.current?.abort();
+                        setSelected("");
+                        setFollow(false);
+                        setBusy(false);
+                        setMessage(
+                          "SignSync is off. Original player subtitles are unchanged.",
+                        );
                       }}
                     >
-                      <option value="">Off</option>
-                      {tracks.map((track) => (
-                        <option key={track.id} value={track.id}>
-                          {track.label}
-                        </option>
-                      ))}
-                    </StyledSelect>
-                  </label>
+                      Turn SignSync off
+                    </button>
+                    <small>
+                      Use the player’s CC menu for dialogue. SignSync displays
+                      additional text with the source’s ASS styling when
+                      available. Missing fonts use a fallback typeface.
+                    </small>
+                  </>
                 )}
-                <label>
-                  Timing{" "}
-                  <input
-                    aria-label="SignSync timing in seconds"
-                    type="number"
-                    min={-120}
-                    max={120}
-                    step={0.1}
-                    value={delay}
-                    onChange={(e) =>
-                      setDelay(
-                        Math.max(
-                          -120,
-                          Math.min(120, Number(e.target.value) || 0),
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <input
-                  aria-label="Adjust SignSync timing"
-                  type="range"
-                  min={-10}
-                  max={10}
-                  step={0.1}
-                  value={Math.max(-10, Math.min(10, delay))}
-                  onChange={(e) => setDelay(Number(e.target.value))}
-                />
-                <small>
-                  Positive seconds show text later.{" "}
-                  <button onClick={() => setDelay(0)}>Reset</button>
-                </small>
-                <label className="signsync-follow">
-                  Follow next episode
-                  <input
-                    type="checkbox"
-                    checked={follow}
-                    onChange={(e) => setFollow(e.target.checked)}
-                  />
-                </label>
-                <button
-                  onClick={() => {
-                    request.current?.abort();
-                    setSelected("");
-                    setFollow(false);
-                    setBusy(false);
-                    setMessage(
-                      "SignSync is off. Original player subtitles are unchanged.",
-                    );
-                  }}
-                >
-                  Turn SignSync off
-                </button>
-                <small>
-                  Use the player’s CC menu for dialogue. SignSync displays
-                  additional text with the source’s ASS styling when available.
-                  Missing fonts use a fallback typeface.
-                </small>
               </section>
             )}
           </>,
