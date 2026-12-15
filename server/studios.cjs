@@ -20,7 +20,6 @@ async function json(url, init = {}) {
   try {
     const headers = {
       Accept: "application/json",
-      "User-Agent": "ApexAnimehub/1.0 (+https://apexanime.pages.dev)",
       ...(init.headers || {}),
     };
     const response = await fetch(url, { ...init, headers, signal: controller.signal });
@@ -29,6 +28,18 @@ async function json(url, init = {}) {
   } finally {
     clearTimeout(timer);
   }
+}
+async function vercelLogo(id) {
+  // Cloudflare's egress IP is rejected by AniList (403). The Vercel deployment
+  // can still verify the AniList studio ID, so use it as the identity fallback.
+  const data = await json(`https://apexanime.vercel.app/api/studio-logo?id=${id}`);
+  if (!data || data.id !== id || typeof data.name !== "string") return null;
+  const logo =
+    typeof data.logo === "string" &&
+    /^https:\/\/image\.tmdb\.org\/t\/p\//.test(data.logo)
+      ? data.logo
+      : null;
+  return { id, name: data.name, logo };
 }
 async function tmdbCompanies(name, token, key) {
   const queries = [name, name.replace(/[.。·]/g, " ").trim()].filter(
@@ -54,26 +65,41 @@ async function tmdbCompanies(name, token, key) {
   }
   return null;
 }
+function save(id, data) {
+  if (cache.size >= 300) cache.delete(cache.keys().next().value);
+  cache.set(id, {
+    data,
+    expires: Date.now() + (data.logo ? 21600000 : 900000),
+  });
+  return data;
+}
 async function studioLogo(id) {
   const saved = cache.get(id);
   if (saved && saved.expires > Date.now()) return saved.data;
   if (pending.has(id)) return pending.get(id);
   const request = (async () => {
-    const payload = await json("https://graphql.anilist.co", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        query: "query($id:Int!){Studio(id:$id){id name isAnimationStudio}}",
-        variables: { id },
-      }),
-    });
-    const studio = payload.data?.Studio;
-    if (
-      payload.errors?.length ||
-      studio?.id !== id ||
-      !studio.isAnimationStudio
-    )
-      throw new Error("Studio unavailable");
+    let studio;
+    try {
+      const payload = await json("https://graphql.anilist.co", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "query($id:Int!){Studio(id:$id){id name isAnimationStudio}}",
+          variables: { id },
+        }),
+      });
+      studio = payload.data?.Studio;
+      if (
+        payload.errors?.length ||
+        studio?.id !== id ||
+        !studio.isAnimationStudio
+      )
+        throw new Error("Studio unavailable");
+    } catch {
+      const fallback = await vercelLogo(id).catch(() => null);
+      if (!fallback) throw new Error("Studio unavailable");
+      return save(id, fallback);
+    }
     const token = process.env.TMDB_READ_ACCESS_TOKEN,
       key = process.env.TMDB_API_KEY;
     let logo = null;
@@ -83,13 +109,11 @@ async function studioLogo(id) {
         ? "https://image.tmdb.org/t/p/original" + company.logo_path
         : null;
     }
-    const data = { id, name: studio.name, logo };
-    if (cache.size >= 300) cache.delete(cache.keys().next().value);
-    cache.set(id, {
-      data,
-      expires: Date.now() + (data.logo ? 21600000 : 900000),
-    });
-    return data;
+    if (!logo) {
+      const fallback = await vercelLogo(id).catch(() => null);
+      if (fallback?.logo) logo = fallback.logo;
+    }
+    return save(id, { id, name: studio.name, logo });
   })();
   pending.set(id, request);
   try {
@@ -97,32 +121,6 @@ async function studioLogo(id) {
   } finally {
     pending.delete(id);
   }
-}
-async function searchStudios(query) {
-  const q = String(query || "").trim();
-  if (q.length < 2) return [];
-  const payload = await json("https://graphql.anilist.co", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      query:
-        "query($search:String){Page(page:1,perPage:10){studios(search:$search){id name isAnimationStudio}}}",
-      variables: { search: q },
-    }),
-  });
-  const studios = payload.data?.Page?.studios;
-  const nodes = Array.isArray(studios) ? studios : studios?.nodes || [];
-  return nodes
-    .filter(
-      (studio) =>
-        studio &&
-        Number.isSafeInteger(studio.id) &&
-        studio.id > 0 &&
-        studio.isAnimationStudio &&
-        typeof studio.name === "string",
-    )
-    .slice(0, 8)
-    .map((studio) => ({ id: studio.id, name: studio.name }));
 }
 async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
@@ -153,23 +151,4 @@ async function handler(req, res) {
     return res.end(JSON.stringify({ id, name: null, logo: null }));
   }
 }
-async function searchHandler(req, res) {
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Vary", "Origin");
-  if (req.method !== "GET") {
-    res.statusCode = 405;
-    res.setHeader("Allow", "GET");
-    return res.end(JSON.stringify({ error: "Method not allowed" }));
-  }
-  const q = new URL(req.url, "https://localhost").searchParams.get("q") || "";
-  try {
-    const items = await searchStudios(q);
-    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
-    return res.end(JSON.stringify({ items }));
-  } catch {
-    res.statusCode = 200;
-    res.setHeader("Cache-Control", "no-store");
-    return res.end(JSON.stringify({ items: [] }));
-  }
-}
-module.exports = { handler, searchHandler, studioLogo, searchStudios, companyMatch, tmdbCompanies };
+module.exports = { handler, studioLogo, companyMatch, tmdbCompanies, vercelLogo };

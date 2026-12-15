@@ -1,6 +1,6 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {companyMatch,studioLogo,handler,searchHandler,searchStudios} = require("./studios.cjs");
+const {companyMatch,studioLogo,handler,vercelLogo} = require("./studios.cjs");
 test("company identity ignores punctuation but never chooses a similarly named studio", () => {
  assert.equal(companyMatch("SILVER LINK.", "Silver Link"),true);
  assert.equal(companyMatch("MAPPA", "MAPPA Pictures"),false);
@@ -21,20 +21,27 @@ test("invalid IDs are rejected before contacting providers", async () => {
  const res={setHeader(){},end(body){this.body=JSON.parse(body);}};
  await handler({method:"GET",url:"/api/studio-logo?id=-1"},res);assert.equal(res.statusCode,400);
 });
-test("studio search returns animation studios only", async () => {
+test("logo falls back to the Vercel identity when the Worker cannot reach AniList", async () => {
  const original = global.fetch;
- global.fetch = async () => ({ok:true,json:async()=>({data:{Page:{studios:{nodes:[{id:569,name:"MAPPA",isAnimationStudio:true},{id:1,name:"Publisher",isAnimationStudio:false}]}}}})});
+ const calls = [];
+ global.fetch = async (url) => {
+  calls.push(String(url));
+  if (String(url).includes("graphql"))
+    return {ok:false,status:403,json:async()=>({})};
+  if (String(url).includes("apexanime.vercel.app/api/studio-logo"))
+    return {ok:true,json:async()=>({id:424242,name:"Fallback Studio",logo:"https://image.tmdb.org/t/p/original/fallback.png"})};
+  throw new Error("Unexpected provider");
+ };
  try {
-  const items = await searchStudios("MAP");
-  assert.deepEqual(items,[{id:569,name:"MAPPA"}]);
- } finally { global.fetch = original; }
+  const data = await studioLogo(424242);
+  assert.deepEqual(data,{id:424242,name:"Fallback Studio",logo:"https://image.tmdb.org/t/p/original/fallback.png"});
+  assert.equal(calls.length,2);
+ } finally {global.fetch=original;}
 });
-test("studio search handler returns empty items on failure", async () => {
+test("Vercel fallback never accepts a mismatched studio ID", async () => {
  const original = global.fetch;
- global.fetch = async () => { throw new Error("down"); };
- const res={setHeader(){},end(body){this.body=JSON.parse(body);}};
+ global.fetch = async () => ({ok:true,json:async()=>({id:999,name:"Other Studio",logo:null})});
  try {
-  await searchHandler({method:"GET",url:"/api/studio-search?q=mappa"},res);
-  assert.deepEqual(res.body,{items:[]});
- } finally { global.fetch = original; }
+  assert.equal(await vercelLogo(424243),null);
+ } finally {global.fetch=original;}
 });

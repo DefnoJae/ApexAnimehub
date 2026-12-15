@@ -1,4 +1,5 @@
 import { StyledSelect } from "./StyledSelect";
+import { fetchAnilist } from "../utils/anilist";
 import React, { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import {
@@ -156,21 +157,41 @@ export function DiscoveryPage({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setStudioSearching(true);
-      void fetch(`/api/studio-search?q=${encodeURIComponent(q)}`, {
-        signal: controller.signal,
-      })
-        .then(async (r) => (r.ok ? r.json() : { items: [] }))
+      // AniList rejects the Worker's egress IP, but browser reads already work
+      // for Discovery. Keep the public search on that same transport.
+      void fetchAnilist<{
+        Page: {
+          studios:
+            | { id: number; name: string; isAnimationStudio: boolean }[]
+            | {
+                nodes: {
+                  id: number;
+                  name: string;
+                  isAnimationStudio: boolean;
+                }[];
+              };
+        } | null;
+      }>(
+        "query($search:String){Page(page:1,perPage:10){studios(search:$search){id name isAnimationStudio}}}",
+        { search: q },
+        controller.signal,
+      )
         .then((data) => {
           if (controller.signal.aborted) return;
-          const items = Array.isArray(data.items) ? data.items : [];
+          const studios = data.Page?.studios;
+          const nodes = Array.isArray(studios) ? studios : studios?.nodes || [];
           setStudioMatches(
-            items.filter(
-              (s: any) =>
-                s &&
-                Number.isSafeInteger(s.id) &&
-                s.id > 0 &&
-                typeof s.name === "string",
-            ),
+            nodes
+              .filter(
+                (studio) =>
+                  studio &&
+                  Number.isSafeInteger(studio.id) &&
+                  studio.id > 0 &&
+                  studio.isAnimationStudio &&
+                  typeof studio.name === "string",
+              )
+              .slice(0, 8)
+              .map((studio) => ({ id: studio.id, name: studio.name })),
           );
         })
         .catch(() => {
