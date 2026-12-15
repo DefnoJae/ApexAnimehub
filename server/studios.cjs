@@ -15,12 +15,20 @@ function companyMatch(studio, company) {
   return a === b || b === a + "co" || b === a + "coltd" || b === a + "inc";
 }
 async function json(url, init = {}) {
-  const response = await fetch(url, {
-    ...init,
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) throw new Error("Studio provider unavailable");
-  return response.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const headers = {
+      Accept: "application/json",
+      "User-Agent": "ApexAnimehub/1.0 (+https://apexanime.pages.dev)",
+      ...(init.headers || {}),
+    };
+    const response = await fetch(url, { ...init, headers, signal: controller.signal });
+    if (!response.ok) throw new Error("Studio provider unavailable");
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function tmdbCompanies(name, token, key) {
   const queries = [name, name.replace(/[.。·]/g, " ").trim()].filter(
@@ -98,11 +106,13 @@ async function searchStudios(query) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       query:
-        "query($search:String){Page(page:1,perPage:10){studios(search:$search){nodes{id name isAnimationStudio}}}}",
+        "query($search:String){Page(page:1,perPage:10){studios(search:$search){id name isAnimationStudio}}}",
       variables: { search: q },
     }),
   });
-  return ((payload.data?.Page?.studios?.nodes) || [])
+  const studios = payload.data?.Page?.studios;
+  const nodes = Array.isArray(studios) ? studios : studios?.nodes || [];
+  return nodes
     .filter(
       (studio) =>
         studio &&
