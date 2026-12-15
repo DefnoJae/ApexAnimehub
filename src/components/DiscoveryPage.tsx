@@ -108,10 +108,12 @@ export function DiscoveryPage({
   studioId,
   studioName,
   onClearStudio,
+  onStudioSelect,
 }: {
   studioId?: number;
   studioName?: string;
   onClearStudio?: () => void;
+  onStudioSelect?: (id: number, name: string) => void;
   accounts: ReturnType<typeof useAccounts>;
   onSelect: (anime: DiscoveryAnime) => void;
 }) {
@@ -132,6 +134,11 @@ export function DiscoveryPage({
   const [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
+  const [studioQuery, setStudioQuery] = useState(""),
+    [studioMatches, setStudioMatches] = useState<{ id: number; name: string }[]>(
+      [],
+    ),
+    [studioSearching, setStudioSearching] = useState(false);
   const listUnavailable =
     !!draft.listStatus &&
     draft.listStatus !== "not-listed" &&
@@ -139,6 +146,45 @@ export function DiscoveryPage({
     !accounts.connected.mal;
   const sentinel = useRef<HTMLDivElement>(null),
     loadLock = useRef(false);
+  useEffect(() => {
+    const q = studioQuery.trim();
+    if (q.length < 2) {
+      setStudioMatches([]);
+      setStudioSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setStudioSearching(true);
+      void fetch(`/api/studio-search?q=${encodeURIComponent(q)}`, {
+        signal: controller.signal,
+      })
+        .then(async (r) => (r.ok ? r.json() : { items: [] }))
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          const items = Array.isArray(data.items) ? data.items : [];
+          setStudioMatches(
+            items.filter(
+              (s: any) =>
+                s &&
+                Number.isSafeInteger(s.id) &&
+                s.id > 0 &&
+                typeof s.name === "string",
+            ),
+          );
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setStudioMatches([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setStudioSearching(false);
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [studioQuery]);
   useEffect(() => {
     const controller = new AbortController();
     void fetchDiscoveryOptions(controller.signal)
@@ -318,6 +364,39 @@ export function DiscoveryPage({
             }))
           }
         />
+        <details className="discovery-choice discovery-studio-choice">
+          <summary>Studio{studioId ? " +1" : ""}</summary>
+          <div className="discovery-choice-menu">
+            <input
+              aria-label="Find studio"
+              placeholder="Find studio..."
+              value={studioQuery}
+              onChange={(e) => setStudioQuery(e.target.value)}
+            />
+            <div className="discovery-studio-results">
+              {studioSearching && <p role="status">Searching...</p>}
+              {!studioSearching &&
+                studioQuery.trim().length >= 2 &&
+                studioMatches.length === 0 && (
+                  <p role="status">No studios found.</p>
+                )}
+              {studioMatches.map((studio) => (
+                <button
+                  key={studio.id}
+                  type="button"
+                  className="discovery-studio-option"
+                  onClick={() => {
+                    onStudioSelect?.(studio.id, studio.name);
+                    setStudioQuery("");
+                    setStudioMatches([]);
+                  }}
+                >
+                  {studio.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </details>
         <Choices
           label="Tags"
           options={options.tags}

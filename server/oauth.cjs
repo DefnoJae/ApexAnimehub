@@ -211,6 +211,8 @@ function createServer() {
       return require("./playback.cjs").handler(req, res);
     if (url.pathname === "/api/studio-logo")
       return require("./studios.cjs").handler(req, res);
+    if (url.pathname === "/api/studio-search")
+      return require("./studios.cjs").searchHandler(req, res);
     if (url.pathname === "/api/artwork")
       return require("./artwork.cjs").handler(req, res);
     if (url.pathname === "/api/episode-metadata")

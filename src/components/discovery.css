@@ -216,3 +216,26 @@
 .discovery-grid .poster-rating-number.rating-mal {
   color: #b9a9ff;
 }
+
+.discovery-studio-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.discovery-studio-option {
+  background: transparent;
+  border: 0;
+  color: #e7e2ef;
+  text-align: left;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.discovery-studio-option:hover,
+.discovery-studio-option:focus-visible {
+  background: rgba(147, 96, 216, 0.22);
+  color: #fff;
+  outline: none;
+}

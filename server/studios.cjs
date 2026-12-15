@@ -8,7 +8,11 @@ const normalize = (name) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 function companyMatch(studio, company) {
-  return !!normalize(studio) && normalize(studio) === normalize(company);
+  const a = normalize(studio),
+    b = normalize(company);
+  if (!a || !b) return false;
+  // Exact normalized match, or TMDB sometimes includes a legal suffix.
+  return a === b || b === a + "co" || b === a + "coltd" || b === a + "inc";
 }
 async function json(url, init = {}) {
   const response = await fetch(url, {
@@ -17,6 +21,30 @@ async function json(url, init = {}) {
   });
   if (!response.ok) throw new Error("Studio provider unavailable");
   return response.json();
+}
+async function tmdbCompanies(name, token, key) {
+  const queries = [name, name.replace(/[.。·]/g, " ").trim()].filter(
+    (q, i, all) => q && all.indexOf(q) === i,
+  );
+  for (const query of queries) {
+    const params = new URLSearchParams({ query });
+    if (!token) params.set("api_key", key);
+    try {
+      const payload = await json(
+        "https://api.themoviedb.org/3/search/company?" + params,
+        { headers: token ? { Authorization: "Bearer " + token } : {} },
+      );
+      const match = (payload.results || []).find(
+        (company) =>
+          companyMatch(name, company.name) &&
+          /^\/[A-Za-z0-9_.-]+\.(png|svg|webp)$/i.test(company.logo_path || ""),
+      );
+      if (match) return match;
+    } catch {
+      /* try next query */
+    }
+  }
+  return null;
 }
 async function studioLogo(id) {
   const saved = cache.get(id);
@@ -40,25 +68,14 @@ async function studioLogo(id) {
       throw new Error("Studio unavailable");
     const token = process.env.TMDB_READ_ACCESS_TOKEN,
       key = process.env.TMDB_API_KEY;
-    if (!token && !key) throw new Error("Studio images unavailable");
-    const params = new URLSearchParams({ query: studio.name });
-    if (!token) params.set("api_key", key);
-    const companies = await json(
-      "https://api.themoviedb.org/3/search/company?" + params,
-      { headers: token ? { Authorization: "Bearer " + token } : {} },
-    );
-    const company = (companies.results || []).find(
-      (company) =>
-        companyMatch(studio.name, company.name) &&
-        /^\/[A-Za-z0-9_.-]+\.(png|svg|webp)$/i.test(company.logo_path || ""),
-    );
-    const data = {
-      id,
-      name: studio.name,
-      logo: company
+    let logo = null;
+    if (token || key) {
+      const company = await tmdbCompanies(studio.name, token, key);
+      logo = company
         ? "https://image.tmdb.org/t/p/original" + company.logo_path
-        : null,
-    };
+        : null;
+    }
+    const data = { id, name: studio.name, logo };
     if (cache.size >= 300) cache.delete(cache.keys().next().value);
     cache.set(id, {
       data,
@@ -73,14 +90,40 @@ async function studioLogo(id) {
     pending.delete(id);
   }
 }
+async function searchStudios(query) {
+  const q = String(query || "").trim();
+  if (q.length < 2) return [];
+  const payload = await json("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query:
+        "query($search:String){Page(page:1,perPage:10){studios(search:$search){nodes{id name isAnimationStudio}}}}",
+      variables: { search: q },
+    }),
+  });
+  return ((payload.data?.Page?.studios?.nodes) || [])
+    .filter(
+      (studio) =>
+        studio &&
+        Number.isSafeInteger(studio.id) &&
+        studio.id > 0 &&
+        studio.isAnimationStudio &&
+        typeof studio.name === "string",
+    )
+    .slice(0, 8)
+    .map((studio) => ({ id: studio.id, name: studio.name }));
+}
 async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
+  res.setHeader("Vary", "Origin");
   if (req.method !== "GET") {
     res.statusCode = 405;
     res.setHeader("Allow", "GET");
     return res.end(JSON.stringify({ error: "Method not allowed" }));
   }
-  const raw = new URL(req.url, "https://localhost").searchParams.get("id");
+  const url = new URL(req.url, "https://localhost");
+  const raw = url.searchParams.get("id");
   const id = Number(raw);
   if (!/^\d+$/.test(raw || "") || !Number.isSafeInteger(id) || id < 1) {
     res.statusCode = 400;
@@ -94,11 +137,29 @@ async function handler(req, res) {
     );
     return res.end(JSON.stringify(data));
   } catch {
-    res.statusCode = 503;
-    res.setHeader("Cache-Control", "no-store");
-    return res.end(
-      JSON.stringify({ error: "Studio images temporarily unavailable" }),
-    );
+    // Return a safe empty result so the UI can fall back to the studio name.
+    res.statusCode = 200;
+    res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
+    return res.end(JSON.stringify({ id, name: null, logo: null }));
   }
 }
-module.exports = { handler, studioLogo, companyMatch };
+async function searchHandler(req, res) {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Vary", "Origin");
+  if (req.method !== "GET") {
+    res.statusCode = 405;
+    res.setHeader("Allow", "GET");
+    return res.end(JSON.stringify({ error: "Method not allowed" }));
+  }
+  const q = new URL(req.url, "https://localhost").searchParams.get("q") || "";
+  try {
+    const items = await searchStudios(q);
+    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
+    return res.end(JSON.stringify({ items }));
+  } catch {
+    res.statusCode = 200;
+    res.setHeader("Cache-Control", "no-store");
+    return res.end(JSON.stringify({ items: [] }));
+  }
+}
+module.exports = { handler, searchHandler, studioLogo, searchStudios, companyMatch, tmdbCompanies };

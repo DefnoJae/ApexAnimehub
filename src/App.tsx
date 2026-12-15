@@ -903,6 +903,11 @@ export default function App() {
                 studioId={route.studioId}
                 studioName={route.studioName}
                 onClearStudio={() => navigate("/discover")}
+                onStudioSelect={(id, name) =>
+                  navigate(
+                    `/discover?studio=${id}&studioName=${encodeURIComponent(name)}`,
+                  )
+                }
                 accounts={accounts}
                 onSelect={onSelectMedia}
               />
