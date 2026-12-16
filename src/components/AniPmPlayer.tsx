@@ -16,7 +16,6 @@ import {
 import "./nativeVideoPlayer.css";
 import "./apexPlayer.css";
 import { SignSync } from "./SignSync";
-import { EpisodeComments } from "./EpisodeComments";
 import { PlayerEpisodeCarousel } from "./PlayerEpisodeCarousel";
 import { usePlayerKeyboard } from "../hooks/usePlayerKeyboard";
 export default function AniPmPlayer(props: PlayerProps) {
@@ -465,13 +464,6 @@ export default function AniPmPlayer(props: PlayerProps) {
             },
             paused: () => instance.current?.state?.paused ?? false,
           }}
-        />
-        <EpisodeComments
-          animeId={id}
-          episode={playingEntry.episode}
-          audio={playingEntry.lang}
-          title={props.title}
-          root={dialog}
         />
         <button
           className="player-header-icon"
