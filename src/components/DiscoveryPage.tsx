@@ -149,16 +149,12 @@ export function DiscoveryPage({
     loadLock = useRef(false);
   useEffect(() => {
     const q = studioQuery.trim();
-    if (q.length < 2) {
-      setStudioMatches([]);
-      setStudioSearching(false);
-      return;
-    }
+    const searching = q.length >= 2;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setStudioSearching(true);
       // AniList rejects the Worker's egress IP, but browser reads already work
-      // for Discovery. Keep the public search on that same transport.
+      // for Discovery. Keep the public studio list on that same transport.
       void fetchAnilist<{
         Page: {
           studios:
@@ -172,8 +168,8 @@ export function DiscoveryPage({
               };
         } | null;
       }>(
-        "query($search:String){Page(page:1,perPage:10){studios(search:$search){id name isAnimationStudio}}}",
-        { search: q },
+        "query($page:Int,$search:String){Page(page:$page,perPage:30){studios(search:$search,sort:FAVOURITES_DESC){id name isAnimationStudio}}}",
+        { page: 1, search: searching ? q : undefined },
         controller.signal,
       )
         .then((data) => {
@@ -190,7 +186,7 @@ export function DiscoveryPage({
                   studio.isAnimationStudio &&
                   typeof studio.name === "string",
               )
-              .slice(0, 8)
+              .slice(0, 20)
               .map((studio) => ({ id: studio.id, name: studio.name })),
           );
         })
@@ -200,7 +196,7 @@ export function DiscoveryPage({
         .finally(() => {
           if (!controller.signal.aborted) setStudioSearching(false);
         });
-    }, 250);
+    }, searching ? 250 : 0);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -395,12 +391,10 @@ export function DiscoveryPage({
               onChange={(e) => setStudioQuery(e.target.value)}
             />
             <div className="discovery-studio-results">
-              {studioSearching && <p role="status">Searching...</p>}
-              {!studioSearching &&
-                studioQuery.trim().length >= 2 &&
-                studioMatches.length === 0 && (
-                  <p role="status">No studios found.</p>
-                )}
+              {studioSearching && <p role="status">Loading studios...</p>}
+              {!studioSearching && studioMatches.length === 0 && (
+                <p role="status">No studios found.</p>
+              )}
               {studioMatches.map((studio) => (
                 <button
                   key={studio.id}
@@ -409,7 +403,6 @@ export function DiscoveryPage({
                   onClick={() => {
                     onStudioSelect?.(studio.id, studio.name);
                     setStudioQuery("");
-                    setStudioMatches([]);
                   }}
                 >
                   {studio.name}
