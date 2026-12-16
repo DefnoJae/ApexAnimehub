@@ -5,6 +5,33 @@ export interface AnimeStudio {
   isAnimationStudio: boolean;
 }
 const logos = new Map<number, { url: string | null; expires: number }>();
+// Studios whose clear logos are black text and should be inverted to white.
+const invertBlackTextStudios = new Set([
+  "madhouse",
+  "productionig",
+  "ascension",
+  "bones",
+  "studiogibli",
+  "shaft",
+  "trigger",
+  "whitefox",
+  "sciencesaru",
+  "nomad",
+  "silverlink",
+  "dogakobo",
+  "paworks",
+  "magicbus",
+]);
+function normalizeStudioName(name: string): string {
+  return String(name || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+function shouldInvertBlackText(studio: AnimeStudio): boolean {
+  return invertBlackTextStudios.has(normalizeStudioName(studio.name));
+}
 function StudioLogo({
   studio,
   onSelect,
@@ -69,7 +96,12 @@ function StudioLogo({
       }}
     >
       {logo ? (
-        <img src={logo} alt={studio.name} onError={() => setLogo(null)} />
+        <img
+          src={logo}
+          alt={studio.name}
+          onError={() => setLogo(null)}
+          className={shouldInvertBlackText(studio) ? "invert-black-text" : undefined}
+        />
       ) : (
         <span>{studio.name}</span>
       )}

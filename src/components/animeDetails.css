@@ -1120,6 +1120,9 @@
   height: 24px;
   object-fit: contain;
 }
+.detail-studio-logo img.invert-black-text {
+  filter: invert(1) hue-rotate(180deg);
+}
 .detail-studio-logo:hover,
 .detail-studio-logo:focus-visible {
   border-color: #ad80e7;
