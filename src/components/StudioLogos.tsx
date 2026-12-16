@@ -22,6 +22,8 @@ const invertBlackTextStudios = new Set([
   "paworks",
   "magicbus",
 ]);
+// Studios that have no usable clear logo and should always render as text.
+const textOnlyStudios = new Set(["troyca"]);
 function normalizeStudioName(name: string): string {
   return String(name || "")
     .normalize("NFKD")
@@ -31,6 +33,9 @@ function normalizeStudioName(name: string): string {
 }
 function shouldInvertBlackText(studio: AnimeStudio): boolean {
   return invertBlackTextStudios.has(normalizeStudioName(studio.name));
+}
+function shouldShowTextOnly(studio: AnimeStudio): boolean {
+  return textOnlyStudios.has(normalizeStudioName(studio.name));
 }
 function StudioLogo({
   studio,
@@ -95,7 +100,9 @@ function StudioLogo({
         }
       }}
     >
-      {logo ? (
+      {shouldShowTextOnly(studio) ? (
+        <span>{studio.name}</span>
+      ) : logo ? (
         <img
           src={logo}
           alt={studio.name}
