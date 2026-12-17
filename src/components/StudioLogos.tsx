@@ -23,6 +23,7 @@ const invertBlackTextStudios = new Set([
   "magicbus",
   "gonzo",
   "lings",
+  "studiolings",
 ]);
 // Studios that have no usable clear logo and should always render as text.
 const textOnlyStudios = new Set(["troyca"]);

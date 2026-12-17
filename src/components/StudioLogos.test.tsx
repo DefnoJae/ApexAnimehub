@@ -25,11 +25,11 @@ test("Gonzo and Lings logos get the black-text invert class",async()=>{
  try {
   await act(async()=>root.render(<StudioLogos studios={[
    {id:9101,name:"Gonzo",isAnimationStudio:true},
-   {id:9102,name:"Lings",isAnimationStudio:true},
+   {id:9102,name:"Studio Lings",isAnimationStudio:true},
    {id:9103,name:"Colorful Studio",isAnimationStudio:true},
   ]}/>));
   const imgs=Array.from(node.querySelectorAll("img"));
   expect(imgs).toHaveLength(3);
-  expect(imgs.filter((img)=>img.classList.contains("invert-black-text")).map((img)=>img.alt).sort()).toEqual(["Gonzo","Lings"]);
+  expect(imgs.filter((img)=>img.classList.contains("invert-black-text")).map((img)=>img.alt).sort()).toEqual(["Gonzo","Studio Lings"]);
  } finally {act(()=>root.unmount());node.remove();global.fetch=original;}
 });
