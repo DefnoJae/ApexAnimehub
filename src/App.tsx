@@ -95,7 +95,7 @@ export default function App() {
       ? `Ani.pm (${route.audio === "dub" ? "Dub" : "Sub"})`
       : playbackSource === "apex"
         ? route.audio === "dub" ? "Apex Player (Dub)" : "Apex Player (Sub)"
-        : `${playbackSource === "reanime" ? "ReAnime" : playbackSource === "animeembed" ? "AnimeEmbed" : "MegaPlay"} (${route.audio === "dub" ? "Dub" : "Sub"})`;
+        : `${playbackSource === "reanime" ? "ReAnime" : playbackSource === "animeembed" ? "AnimeEmbed" : playbackSource === "cinelite" ? "CineLite" : "MegaPlay"} (${route.audio === "dub" ? "Dub" : "Sub"})`;
   const playingStream =
     route.play &&
     !detailLoading &&
@@ -113,6 +113,8 @@ export default function App() {
                   ? `/api/reanime-embed?id=${route.animeId}&episode=${activeEpisode}&audio=${route.audio}`
                   : playbackSource === "animeembed"
                   ? `https://animeembed.com/embed/ani/${route.animeId}/${activeEpisode}?track=${route.audio}&autoPlay=1&autoSkip=0&hide=next,audio`
+                  : playbackSource === "cinelite"
+                  ? `https://embed.cinelite.st/anime/${route.animeId}/${activeEpisode}?t=0&nosuggestionui=true&color=e50914&quality=1080p`
                   : `https://megaplay.buzz/stream/ani/${route.animeId}/${activeEpisode}/${route.audio}?color=${THEME_COLOR}`,
         }
       : null;
@@ -569,7 +571,7 @@ export default function App() {
         ? "anipm"
         : startStream.startsWith("Apex Player")
           ? "apex"
-          : startStream.startsWith("ReAnime") ? "reanime" : startStream.startsWith("AnimeEmbed") ? "animeembed" : "megaplay";
+          : startStream.startsWith("ReAnime") ? "reanime" : startStream.startsWith("AnimeEmbed") ? "animeembed" : startStream.startsWith("CineLite") ? "cinelite" : "megaplay";
       rememberPlayer(source);
       navigate(
         episodePage(
@@ -972,7 +974,7 @@ export default function App() {
                       ? "Apex Player (Sub)"
                       : source === "megaplay"
                         ? "MegaPlay (Sub)"
-                        : source === "reanime" ? "ReAnime (Sub)" : source === "animeembed" ? "AnimeEmbed (Sub)" : "Ani.pm (Sub)",
+                        : source === "reanime" ? "ReAnime (Sub)" : source === "animeembed" ? "AnimeEmbed (Sub)" : source === "cinelite" ? "CineLite (Sub)" : "Ani.pm (Sub)",
                   );
                 }}
                 onResume={resumePlayback}

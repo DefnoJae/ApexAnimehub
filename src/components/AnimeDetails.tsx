@@ -626,6 +626,7 @@ export function AnimeDetails({
                 <option value="anipm">Ani.pm ({hasDub ? "Sub & Dub" : "Sub"})</option>
                 <option value="reanime">ReAnime ({hasDub ? "Sub & Dub" : "Sub"})</option>
                 <option value="animeembed">AnimeEmbed ({hasDub ? "Sub & Dub" : "Sub"})</option>
+                <option value="cinelite">CineLite (Embed)</option>
                 <option value="megaplay">MegaPlay</option>
                 <option value="apex">Apex Player ({hasDub ? "Sub & Dub" : "Sub"})</option>
               </StyledSelect>
