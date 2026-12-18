@@ -71,3 +71,41 @@ test("player shortcuts own Space and arrows across toolbar, outside clicks and f
     host.remove();
   }
 });
+
+test("disabled player shortcuts leave page keys alone in mini mode", async () => {
+  const commands = {
+    toggle: jest.fn(),
+    seek: jest.fn(),
+    fullscreen: jest.fn(),
+    next: jest.fn(),
+    previous: jest.fn(),
+    error: jest.fn(),
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  function MiniPlayer() {
+    const ref = useRef<HTMLDivElement>(null);
+    usePlayerKeyboard(ref, commands, false);
+    return <div ref={ref} tabIndex={-1} aria-label="Mini player" />;
+  }
+  const press = (key: string) => {
+    const event = new KeyboardEvent("keydown", {
+      key,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => document.body.dispatchEvent(event));
+    return event;
+  };
+  try {
+    await act(async () => root.render(<MiniPlayer />));
+    const event = press(" ");
+    expect(event.defaultPrevented).toBe(false);
+    expect(commands.toggle).not.toHaveBeenCalled();
+    expect(commands.seek).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize, X } from "lucide-react";
+import { Maximize, PictureInPicture2, X } from "lucide-react";
 import type { PlayerProps } from "./VideoPlayer";
 import type { Player, PlayerState } from "../utils/anipm-sdk";
 import { loadAniPmSdk, validAniPmState } from "../utils/anipm";
@@ -166,7 +166,7 @@ export default function AniPmPlayer(props: PlayerProps) {
       );
       setUnresponsive(true);
     },
-  });
+  }, !props.minimized);
   useEffect(() => {
     if (startChoice === null) return;
     let waitingForStart =
@@ -401,9 +401,14 @@ export default function AniPmPlayer(props: PlayerProps) {
       ref={dialog}
       tabIndex={-1}
       role="dialog"
-      aria-modal="true"
+      aria-modal={!props.minimized}
       aria-label="Anime video player"
-      className="apex-native-player anipm-player fixed inset-0 z-[500] bg-black text-white flex flex-col"
+      className={
+        "apex-native-player anipm-player bg-black text-white flex flex-col " +
+        (props.minimized
+          ? "apex-mini-player fixed bottom-4 right-4 z-[500] w-[min(480px,calc(100vw-2rem))] rounded-xl overflow-hidden shadow-2xl border border-white/10"
+          : "fixed inset-0 z-[500]")
+      }
       onKeyDown={(event) => {
         if (
           episodesOpen &&
@@ -419,60 +424,96 @@ export default function AniPmPlayer(props: PlayerProps) {
         }
       }}
     >
-      <div className="native-player-header shrink-0 flex items-center gap-2 px-4 py-2 text-sm">
-        <span className="flex-1 min-w-0 truncate">
-          {props.title} · Episode {props.episode} · {props.stream.name}
-        </span>
-        <button
-          type="button"
-          className="player-header-icon"
-          onClick={() => setEpisodesOpen(true)}
-          aria-label="Episodes"
-          title="Episodes"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 18 18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+      <div
+        className={
+          "native-player-header shrink-0 flex items-center gap-2 px-4 py-2 text-sm" +
+          (props.minimized ? " apex-mini-header" : "")
+        }
+      >
+        {props.minimized ? (
+          <span className="flex-1" aria-hidden="true" />
+        ) : (
+          <span className="flex-1 min-w-0 truncate">
+            {props.title} · Episode {props.episode} · {props.stream.name}
+          </span>
+        )}
+        {!props.minimized && (
+          <button
+            type="button"
+            className="player-header-icon"
+            onClick={() => setEpisodesOpen(true)}
+            aria-label="Episodes"
+            title="Episodes"
           >
-            <rect x="1" y="1" width="10" height="10" rx="2" />
-            <rect x="4" y="4" width="10" height="10" rx="2" />
-          </svg>
-        </button>
-        <SignSync
-          key={`${id}:${playingEntry.episode}:${playingEntry.lang}`}
-          animeId={id}
-          episode={playingEntry.episode}
-          language={playingEntry.lang}
-          root={dialog}
-          position={() => clock.current}
-          transport={{
-            seekBy: (seconds) => {
-              void command((player) => player.seekBy(seconds));
-            },
-            seek: (seconds) => {
-              void command((player) => player.seek(seconds));
-            },
-            togglePlay: () => {
-              void command((player) => player.togglePlay());
-            },
-            paused: () => instance.current?.state?.paused ?? false,
-          }}
-        />
-        <button
-          className="player-header-icon"
-          onClick={enterFullscreen}
-          aria-label="Fullscreen video"
-          title="Fullscreen (F)"
-        >
-          <Maximize size={18} aria-hidden="true" />
-        </button>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="1" y="1" width="10" height="10" rx="2" />
+              <rect x="4" y="4" width="10" height="10" rx="2" />
+            </svg>
+          </button>
+        )}
+        {!props.minimized && (
+          <SignSync
+            key={`${id}:${playingEntry.episode}:${playingEntry.lang}`}
+            animeId={id}
+            episode={playingEntry.episode}
+            language={playingEntry.lang}
+            root={dialog}
+            position={() => clock.current}
+            transport={{
+              seekBy: (seconds) => {
+                void command((player) => player.seekBy(seconds));
+              },
+              seek: (seconds) => {
+                void command((player) => player.seek(seconds));
+              },
+              togglePlay: () => {
+                void command((player) => player.togglePlay());
+              },
+              paused: () => instance.current?.state?.paused ?? false,
+            }}
+          />
+        )}
+        {props.minimized ? (
+          <button
+            className="player-header-icon"
+            onClick={props.onExpand}
+            aria-label="Expand player"
+            title="Expand"
+          >
+            <Maximize size={18} aria-hidden="true" />
+          </button>
+        ) : (
+          <>
+            {props.onMinimize && (
+              <button
+                className="player-header-icon"
+                onClick={props.onMinimize}
+                aria-label="Mini player"
+                title="Mini player"
+              >
+                <PictureInPicture2 size={18} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              className="player-header-icon"
+              onClick={enterFullscreen}
+              aria-label="Fullscreen video"
+              title="Fullscreen (F)"
+            >
+              <Maximize size={18} aria-hidden="true" />
+            </button>
+          </>
+        )}
         <button
           className="player-header-icon"
           onClick={props.onClose}

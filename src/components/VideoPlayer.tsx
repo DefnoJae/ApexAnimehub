@@ -21,6 +21,9 @@ export interface PlayerProps {
   onProgress?: (position: number, duration: number, episode?: number) => void;
   onEpisodeChange?: (episode: number, lang: "sub" | "dub") => void;
   onClose: () => void;
+  onMinimize?: () => void;
+  onExpand?: () => void;
+  minimized?: boolean;
   accounts: ReturnType<typeof useAccounts>;
 }
 export function trustedPlaybackMessage(

@@ -78,6 +78,21 @@
   z-index: 12;
   background: linear-gradient(#08080cf0, #08080cb8);
 }
+/* Ani.pm mini player: fixed 480x270 (16:9) box in the bottom-right corner. */
+.apex-mini-player {
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 2rem);
+}
+.apex-mini-player .native-player-header {
+  gap: 6px;
+  padding: 6px 8px;
+  background: linear-gradient(#08080cd9, #08080c99);
+}
+.apex-mini-player .player-header-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
 .anipm-player-stage {
   position: absolute;
   inset: 0;

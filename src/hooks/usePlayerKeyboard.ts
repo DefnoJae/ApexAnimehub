@@ -13,10 +13,14 @@ interface Controls {
 export function usePlayerKeyboard(
   root: RefObject<HTMLDivElement>,
   controls: Controls,
+  enabled = true,
 ) {
   const current = useRef(controls);
   current.current = controls;
   useEffect(() => {
+    // Mini mode leaves the page interactive, so parent-frame shortcuts must not
+    // hijack keys while the user browses or types elsewhere on the site.
+    if (!enabled) return;
     let active = true;
     const focus = () => root.current?.focus({ preventScroll: true });
     focus();
@@ -72,5 +76,5 @@ export function usePlayerKeyboard(
       document.removeEventListener("keydown", keydown, true);
       document.removeEventListener("fullscreenchange", focus);
     };
-  }, [root]);
+  }, [root, enabled]);
 }

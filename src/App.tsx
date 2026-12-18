@@ -52,9 +52,16 @@ export default function App() {
   const accounts = useAccounts();
   const [showAccounts, setShowAccounts] = useState(false);
   const { route, navigate, back, closePlayer } = usePageRoute();
+  // Ani.pm is the only source with a mini player. Keeping this session outside
+  // the route lets the SDK instance stay mounted while the user browses.
+  const [miniPlayback, setMiniPlayback] = useState<{
+    anime: any;
+    episode: number;
+    audio: AudioLanguage;
+  } | null>(null);
   const ratingPrompt = useRatingPrompt({
     accounts,
-    isWatching: !!route.play,
+    isWatching: !!route.play || !!miniPlayback,
   });
   const view = route.view;
   const [watchOrderAnime, setWatchOrderAnime] = useState<DashboardAnime | null>(null);
@@ -118,31 +125,64 @@ export default function App() {
                   : `https://megaplay.buzz/stream/ani/${route.animeId}/${activeEpisode}/${route.audio}?color=${THEME_COLOR}`,
         }
       : null;
+  const activePlayer = miniPlayback
+    ? {
+        anime: miniPlayback.anime,
+        episode: miniPlayback.episode,
+        audio: miniPlayback.audio,
+        stream: {
+          name: `Ani.pm (${miniPlayback.audio === "dub" ? "Dub" : "Sub"})`,
+          url: aniPmUrl(
+            miniPlayback.anime.id,
+            miniPlayback.episode,
+            miniPlayback.audio,
+          ),
+        },
+        minimized: true,
+      }
+    : playingStream && selectedAnime
+      ? {
+          anime: selectedAnime,
+          episode: activeEpisode,
+          audio: route.audio,
+          stream: playingStream,
+          minimized: false,
+        }
+      : null;
+  const playerEpisodeCount = activePlayer?.anime?.nextAiringEpisode?.episode
+    ? activePlayer.anime.nextAiringEpisode.episode - 1
+    : activePlayer?.anime?.episodes;
+  const playerCanNext =
+    playerEpisodeCount == null ||
+    (activePlayer?.episode ?? 0) < playerEpisodeCount;
 
   const [watchHistory, setWatchHistory] = useState<WatchEntry[]>([]);
-  const markWatched = (automatic: boolean, episode = activeEpisode) => {
-    if (!selectedAnime) return Promise.resolve([]);
-    const completed =
-      !!selectedAnime.episodes && episode >= selectedAnime.episodes;
+  const markWatched = (
+    automatic: boolean,
+    episode = activeEpisode,
+    anime = selectedAnime,
+  ) => {
+    if (!anime) return Promise.resolve([]);
+    const completed = !!anime.episodes && episode >= anime.episodes;
     const syncResult = accounts.sync(
-      selectedAnime,
+      anime,
       completed ? "completed" : "watching",
       episode,
       automatic,
     );
     return Promise.resolve(syncResult).then(() => {
       if (completed) {
-        removeFromWatchLater(selectedAnime);
+        removeFromWatchLater(anime);
       }
       return syncResult;
     });
   };
 
-  const markCompleted = (episode = activeEpisode) => {
-    if (!selectedAnime) return;
-    if (!selectedAnime.episodes) return;
-    if (episode < selectedAnime.episodes) return;
-    removeFromHistory(selectedAnime.id);
+  const markCompleted = (episode = activeEpisode, anime = selectedAnime) => {
+    if (!anime) return;
+    if (!anime.episodes) return;
+    if (episode < anime.episodes) return;
+    removeFromHistory(anime.id);
   };
 
   useEffect(() => {
@@ -572,6 +612,7 @@ export default function App() {
         : startStream.startsWith("Apex Player")
           ? "apex"
           : startStream.startsWith("ReAnime") ? "reanime" : startStream.startsWith("AnimeEmbed") ? "animeembed" : startStream.startsWith("CineLite") ? "cinelite" : "megaplay";
+      setMiniPlayback(null);
       rememberPlayer(source);
       navigate(
         episodePage(
@@ -595,6 +636,7 @@ export default function App() {
     source: PlaybackSource = "anipm",
   ) => {
     if (!selectedAnime || selectedAnime.id !== route.animeId) return;
+    setMiniPlayback(null);
     rememberPlayer(source);
     navigate(episodePage(selectedAnime.id, episode, audio, source));
   };
@@ -602,6 +644,75 @@ export default function App() {
     const episode = activeEpisode + (direction === "next" ? 1 : -1);
     if (episode < 1 || (direction === "next" && !canNextEpisode)) return;
     playEpisode(episode, route.audio, route.source);
+  };
+  const minimizePlayer = () => {
+    if (
+      !activePlayer ||
+      activePlayer.minimized ||
+      !route.play ||
+      playbackSource !== "anipm" ||
+      selectedAnime?.id !== route.animeId
+    )
+      return;
+    setMiniPlayback({
+      anime: selectedAnime,
+      episode: activeEpisode,
+      audio: route.audio,
+    });
+    // Replace the watch route with details so the site is immediately usable;
+    // the SDK stays mounted through the mini session.
+    navigate(animePage(selectedAnime.id, activeEpisode), true);
+  };
+  const expandMiniPlayer = () => {
+    if (!miniPlayback) return;
+    const { anime, episode, audio } = miniPlayback;
+    setMiniPlayback(null);
+    navigate(episodePage(anime.id, episode, audio, "anipm"));
+  };
+  const closeActivePlayer = () => {
+    if (miniPlayback) {
+      setMiniPlayback(null);
+      return;
+    }
+    if (!activePlayer) return;
+    closePlayer(animePage(activePlayer.anime.id, activePlayer.episode));
+  };
+  const changeActiveEpisode = (direction: "next" | "prev") => {
+    if (!activePlayer) return;
+    const episode = activePlayer.episode + (direction === "next" ? 1 : -1);
+    if (episode < 1 || (direction === "next" && !playerCanNext)) return;
+    if (!miniPlayback) {
+      playEpisode(episode, route.audio, route.source);
+      return;
+    }
+    const anime = miniPlayback.anime;
+    setMiniPlayback((previous) =>
+      previous && previous.anime.id === anime.id
+        ? { ...previous, episode }
+        : previous,
+    );
+    updateHistory(anime, episode, activePlayer.stream.name);
+  };
+  const handlePlayerEpisodeChange = (episode: number, lang: AudioLanguage) => {
+    const anime = activePlayer?.anime;
+    if (!anime || !Number.isSafeInteger(episode) || episode < 1) return;
+    if (miniPlayback) {
+      if (
+        anime.id !== miniPlayback.anime.id ||
+        (episode === miniPlayback.episode && lang === miniPlayback.audio)
+      )
+        return;
+      setMiniPlayback((previous) =>
+        previous && previous.anime.id === anime.id
+          ? { ...previous, episode, audio: lang }
+          : previous,
+      );
+      updateHistory(anime, episode, `Ani.pm (${lang === "dub" ? "Dub" : "Sub"})`);
+      return;
+    }
+    if (episode === activeEpisode && lang === route.audio) return;
+    if (selectedAnime?.id !== route.animeId) return;
+    navigate(episodePage(selectedAnime.id, episode, lang, route.source));
   };
 
   const totalEpisodes = selectedAnime?.episodes
@@ -620,12 +731,13 @@ export default function App() {
     position: number,
     duration: number,
     episode = activeEpisode,
+    anime = selectedAnime,
   ) => {
-    if (!selectedAnime) return;
+    if (!anime) return;
     setWatchHistory((previous) => {
       let changed = false;
       const next = previous.map((item) => {
-        if (item.anime.id !== selectedAnime.id || item.episode !== episode) return item;
+        if (item.anime.id !== anime.id || item.episode !== episode) return item;
         changed = true;
         return { ...item, position, duration, timestamp: Date.now() };
       });
@@ -676,52 +788,50 @@ export default function App() {
           onClose={() => setShowAccounts(false)}
         />
       )}
-      {playingStream && (
+      {activePlayer && (
         <VideoPlayer
-          anime={selectedAnime}
-          title={getDisplayTitle(selectedAnime)}
-          episode={activeEpisode}
-          stream={playingStream}
-          canNext={canNextEpisode}
-          episodeCount={availableEpisodes}
+          anime={activePlayer.anime}
+          title={getDisplayTitle(activePlayer.anime)}
+          episode={activePlayer.episode}
+          stream={activePlayer.stream}
+          canNext={playerCanNext}
+          episodeCount={playerEpisodeCount}
           watchedThrough={Math.max(
             0,
             ...accounts.libraryEntries
-              .filter((entry) => sameAnime(entry.anime, selectedAnime))
+              .filter((entry) => sameAnime(entry.anime, activePlayer.anime))
               .map((entry) => entry.progress),
           )}
-          audio={route.audio}
+          audio={activePlayer.audio}
           onPlaybackSource={(source, audio) => {
+            setMiniPlayback(null);
             navigate(
-              episodePage(selectedAnime.id, activeEpisode, audio, source),
+              episodePage(activePlayer.anime.id, activePlayer.episode, audio, source),
               true,
             );
           }}
-          onPrevious={() => changeEpisode("prev")}
-          onNext={() => changeEpisode("next")}
-          onWatched={(episode) => void markWatched(true, episode)}
-          onCompleted={(episode) => markCompleted(episode)}
-          onEpisodeChange={(episode, lang) => {
-            if (episode === activeEpisode && lang === route.audio) return;
-            if (
-              selectedAnime?.id !== route.animeId ||
-              !Number.isSafeInteger(episode) ||
-              episode < 1
-            )
-              return;
-            navigate(
-              episodePage(selectedAnime.id, episode, lang, route.source),
-            );
-          }}
-          onClose={() =>
-            closePlayer(animePage(selectedAnime.id, activeEpisode))
+          onPrevious={() => changeActiveEpisode("prev")}
+          onNext={() => changeActiveEpisode("next")}
+          onWatched={(episode) => void markWatched(true, episode, activePlayer.anime)}
+          onCompleted={(episode) => markCompleted(episode, activePlayer.anime)}
+          onEpisodeChange={handlePlayerEpisodeChange}
+          onClose={closeActivePlayer}
+          onMinimize={
+            !activePlayer.minimized &&
+            activePlayer.stream.url.startsWith("https://ani.pm/")
+              ? minimizePlayer
+              : undefined
           }
+          onExpand={activePlayer.minimized ? expandMiniPlayer : undefined}
+          minimized={activePlayer.minimized}
           resume={watchHistory.find(
             (item) =>
-              item.anime.id === selectedAnime.id &&
-              item.episode === activeEpisode,
+              item.anime.id === activePlayer.anime.id &&
+              item.episode === activePlayer.episode,
           )}
-          onProgress={recordProgress}
+          onProgress={(position, duration, episode) =>
+            recordProgress(position, duration, episode, activePlayer.anime)
+          }
           accounts={accounts}
         />
       )}
