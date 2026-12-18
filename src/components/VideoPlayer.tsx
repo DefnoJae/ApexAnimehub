@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { SkipForward } from "lucide-react";
+import { Maximize, SkipForward, X } from "lucide-react";
 import type { useAccounts } from "../hooks/useAccounts";
 import type { AudioLanguage, PlaybackSource } from "../hooks/usePageRoute";
 import type { DashboardAnime } from "./HomeDashboard";
@@ -323,24 +323,31 @@ function EmbedVideoPlayer({
       className="fixed inset-0 z-[500] bg-black text-white flex flex-col outline-none"
     >
       {!fullscreen && (
-        <div className="shrink-0 flex items-center gap-4 px-4 py-2 bg-zinc-950 text-sm">
-          <span className="truncate flex-1">
-            {title} · Episode {episode} · {stream.name}
-            {origin === "https://flixcloud.cc" && audio === "dub" && " · Select English in Settings → Audio Tracks"}
+        <div className="native-player-header shrink-0 flex items-center gap-2 px-4 py-2 bg-zinc-950 text-sm">
+          <span className="truncate flex-1 min-w-0">
+            {title} ? Episode {episode} ? {stream.name}
+            {origin === "https://flixcloud.cc" && audio === "dub" && " ? Select English in Settings ? Audio Tracks"}
           </span>
-          <span className="text-zinc-400">
-            N: Next · B: Previous · F: Fullscreen
-          </span>
-          <button onClick={enterFullscreen} aria-label="Fullscreen player">
-            Fullscreen
+          <button
+            className="player-header-icon"
+            onClick={enterFullscreen}
+            aria-label="Fullscreen video"
+            title="Fullscreen (F)"
+          >
+            <Maximize size={18} aria-hidden="true" />
           </button>
-          <button onClick={onClose} aria-label="Close video player">
-            Close
+          <button
+            className="player-header-icon"
+            onClick={onClose}
+            aria-label="Close player"
+            title="Close"
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
       )}
       {error && (
-        <p role="alert" className="shrink-0 px-4 text-amber-300">
+        <p role="alert" className="shrink-0 px-4 py-2 text-sm text-zinc-300">
           {error}
         </p>
       )}
