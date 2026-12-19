@@ -31,6 +31,19 @@ test("fetches review pages beyond the old ten-page ceiling", async () => {
   }
 });
 
+test("retains the upstream error body in the proxy failure for diagnostics", async () => {
+  global.fetch = async () => new Response("API temporarily unavailable", { status: 403 });
+
+  try {
+    await assert.rejects(
+      fetchReviews(900005, 1),
+      /AniList reviews unavailable \(403\): API temporarily unavailable/,
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test("the review endpoint preserves page numbers above ten", async () => {
   let requestBody;
   global.fetch = async (_url, options) => {

@@ -39,20 +39,21 @@ test("requests a larger review page without imposing a short page ceiling", asyn
   expect(result.pagination).toEqual({ hasNextPage: true, page: 11 });
 });
 
-test("falls back to the same-origin API when AniList returns GraphQL errors", async () => {
-  global.fetch = jest.fn()
-    .mockResolvedValueOnce(jsonResponse({
-      errors: [{ message: "Temporary failure" }],
-      data: { Media: null },
-    }))
-    .mockResolvedValueOnce(jsonResponse({
-      reviews: [{ id: 1, user: "Reviewer", text: "Review text", date: "", score: 8 }],
-      pagination: { hasNextPage: false, page: 1 },
-    }));
+test("does not send a forbidden AniList response through the blocked Worker proxy", async () => {
+  global.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 403 } as Response);
 
-  const result = await fetchAnimeReviews(700002, 1);
+  await expect(fetchAnimeReviews(700003, 1)).rejects.toThrow("Reviews unavailable");
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe("https://graphql.anilist.co");
+});
 
-  expect(global.fetch).toHaveBeenCalledTimes(2);
-  expect((global.fetch as jest.Mock).mock.calls[1][0]).toContain("/api/mal-reviews?");
-  expect(result.reviews).toHaveLength(1);
+test("surfaces AniList GraphQL errors without retrying through the blocked Worker proxy", async () => {
+  global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse({
+    errors: [{ message: "Temporarily unavailable" }],
+    data: { Media: null },
+  }));
+
+  await expect(fetchAnimeReviews(700002, 1)).rejects.toThrow("AniList GraphQL error");
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe("https://graphql.anilist.co");
 });

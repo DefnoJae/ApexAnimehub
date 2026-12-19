@@ -102,35 +102,21 @@ async function fetchAniList(anilistId: number, page: number, signal?: AbortSigna
   };
 }
 
-async function fetchApi(anilistId: number, page: number, signal?: AbortSignal): Promise<AnimeReviewsResult> {
-  const response = await fetch(`/api/mal-reviews?anilistId=${anilistId}&page=${page}`, {
-    signal,
-    credentials: "omit",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error("Reviews unavailable");
-  return (await response.json()) as AnimeReviewsResult;
-}
-
+// Query AniList directly through the shared browser budget; the Pages Worker egress is blocked by AniList.
 export async function fetchAnimeReviews(anilistId: number, page = 1, signal?: AbortSignal): Promise<AnimeReviewsResult> {
   const key = anilistId + ":" + page;
   const cached = memory.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL) return cached.value;
   if (pending.has(key)) return pending.get(key)!;
 
-  const task = (async () => {
-    let value: AnimeReviewsResult;
-    try {
-      value = await fetchAniList(anilistId, page, signal);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      value = await fetchApi(anilistId, page, signal);
-    }
-    memory.set(key, { at: Date.now(), value });
-    return value;
-  })().finally(() => {
-    pending.delete(key);
-  });
+  const task = fetchAniList(anilistId, page, signal)
+    .then((value) => {
+      memory.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => {
+      pending.delete(key);
+    });
 
   pending.set(key, task);
   return task;

@@ -76,7 +76,7 @@ async function fetchReviews(anilistId, page) {
       data = body ? JSON.parse(body) : null;
     } catch {}
     if (!response.ok) {
-      const err = new Error("AniList reviews unavailable (" + response.status + ")");
+      const err = new Error("AniList reviews unavailable (" + response.status + "): " + body.slice(0, 180));
       err.status = response.status;
       throw err;
     }
@@ -127,6 +127,7 @@ async function handler(req, res) {
     });
     return res.end(JSON.stringify(value));
   } catch (error) {
+    console.error("AniList reviews proxy failed:", error instanceof Error ? error.message : String(error));
     res.writeHead(503, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     return res.end(JSON.stringify({ error: "AniList reviews unavailable" }));
   }
