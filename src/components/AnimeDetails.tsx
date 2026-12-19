@@ -21,6 +21,7 @@ import { DetailTitle } from "./DetailTitle";
 import { HeroBackdrop } from "./HeroBackdrop";
 import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
+import { DetailComments } from "./DetailComments";
 import { PosterCaption } from "./PosterCaption";
 import { DetailEpisodes } from "./DetailEpisodes";
 import { QuickList } from "./HomeDashboard";
@@ -126,9 +127,9 @@ export function AnimeDetails({
   onWatchOrderChange?: (anime: DashboardAnime | null) => void;
   onStudio?: (id: number, name: string) => void;
 }) {
-  const [tab, setTab] = useState<"episodes" | "related" | "recommendations">(
-    "episodes",
-  );
+  const [tab, setTab] = useState<
+    "episodes" | "related" | "recommendations" | "comments"
+  >("episodes");
   const detailTabsRef = useRef<HTMLElement>(null);
   const detailTabIndicatorRef = useRef<HTMLDivElement>(null);
   const playbackAudioRef = useRef<HTMLDivElement>(null);
@@ -517,6 +518,7 @@ export function AnimeDetails({
             ["episodes", "Episodes", total],
             ["related", "Related", related.length],
             ["recommendations", "More Like This", recommendations.length],
+            ["comments", "Comments", null],
           ] as const
         ).map(([value, label, count]) => (
           <button
@@ -528,7 +530,7 @@ export function AnimeDetails({
             onClick={() => setTab(value)}
           >
             {label}
-            <span>{count}</span>
+            {count !== null ? <span>{count}</span> : null}
           </button>
         ))}
       </nav>
@@ -567,7 +569,17 @@ export function AnimeDetails({
               />
             </div>
           )}
-          {tab !== "episodes" && (
+          {tab === "comments" && (
+            <section
+              role="tabpanel"
+              id="detail-panel-comments"
+              aria-labelledby="detail-tab-comments"
+              className="detail-comments-panel glass"
+            >
+              <DetailComments malId={anime.idMal ?? undefined} />
+            </section>
+          )}
+          {(tab === "related" || tab === "recommendations") && (
             <section
               className="detail-catalog-panel"
               role="tabpanel"
