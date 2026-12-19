@@ -16,15 +16,15 @@ function pageWith(id: number) {
   };
 }
 
-test("asks for at most three aliases for a multi-word title", async () => {
+test("uses one AniList search request per query", async () => {
   (fetchAnilist as jest.Mock).mockResolvedValue({
     q0: pageWith(1),
-    q1: pageWith(2),
-    q2: pageWith(3),
   });
   const results = await searchAnimeTitles("One Piece");
-  const variables = (fetchAnilist as jest.Mock).mock.calls[0][1];
-  expect(Object.keys(variables)).toEqual(["q0", "q1", "q2"]);
+  const [query, variables] = (fetchAnilist as jest.Mock).mock.calls[0];
+  expect(Object.keys(variables)).toEqual(["q0"]);
+  expect(query).toContain("q0:Page(perPage:20)");
+  expect(query).not.toContain("q1:");
   expect(results.map((anime) => anime.id)).toContain(1);
 });
 

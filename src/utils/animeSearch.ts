@@ -35,31 +35,11 @@ const keywords = (text: string) =>
 
 function searchVariants(input: string) {
   const normalized = normalize(input);
-  const terms = keywords(input);
-  const [anchor = "", secondary = ""] = Array.from(new Set(terms)).sort(
-    (a, b) => b.length - a.length,
-  );
-  const last = terms[terms.length - 1] || "";
-  const phrasePrefix =
-    terms.length > 1 && last.length >= 5
-      ? [...terms.slice(0, -1), last.slice(0, -1)].join(" ")
-      : "";
-  // Short prefixes retrieve candidates even when the full word has a typo.
-  return Array.from(
-    new Set([
-      input,
-      normalized,
-      terms.join(" "),
-      phrasePrefix,
-      anchor,
-      anchor.length >= 5
-        ? anchor.slice(0, Math.max(3, Math.floor(anchor.length * 0.65)))
-        : "",
-      secondary.length >= 3 ? secondary : "",
-    ]),
-  )
+  // Use one AniList search per keystroke-settled query to avoid multiplying
+  // rate-limit cost (each aliased Page search consumes AniList quota).
+  return Array.from(new Set([input.trim(), normalized]))
     .filter((value) => value.length >= 2)
-    .slice(0, 3);
+    .slice(0, 1);
 }
 
 function tokenScore(query: string, title: string) {
@@ -172,30 +152,23 @@ export async function searchAnimeTitles(input: string, signal?: AbortSignal) {
   if (!variants.length) return [];
   const cached = readSearchCache(normalize(trimmed), signal);
   if (cached) return [...cached];
-  const variables = Object.fromEntries(
-    variants.map((value, index) => ["q" + index, value]),
-  );
-  const query = `query AnimeTitleSearch(${variants.map((_, index) => `$q${index}:String!`).join(",")}) {
-    ${variants
-      .map(
-        (_, index) => `q${index}:Page(perPage:16) {
-      media(search:$q${index},type:ANIME) {
+  const query = `query AnimeTitleSearch($q0:String!) {
+    q0:Page(perPage:20) {
+      media(search:$q0,type:ANIME) {
         id idMal title { english romaji native } synonyms popularity
         coverImage { extraLarge } episodes nextAiringEpisode { episode }
       }
-    }`,
-      )
-      .join("\n")}
+    }
   }`;
   const data = await fetchAnilist<Record<string, { media: SearchAnime[] }>>(
     query,
-    variables,
+    { q0: variants[0] },
     signal,
   );
   const result = rankAnimeSearch(
     input,
     Object.values(data).flatMap((page) => page.media),
-    new Set(data.q0.media.map((anime) => anime.id)),
+    new Set((data.q0?.media || []).map((anime) => anime.id)),
   );
   if (!signal?.aborted) writeSearchCache(normalize(trimmed), result);
   return result;
