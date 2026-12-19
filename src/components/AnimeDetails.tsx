@@ -1,6 +1,6 @@
 import { preferredPlaybackSource, type PlaybackSource } from "../hooks/usePageRoute";
 import { StyledSelect } from "./StyledSelect";
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Bookmark,
@@ -129,6 +129,10 @@ export function AnimeDetails({
   const [tab, setTab] = useState<"episodes" | "related" | "recommendations">(
     "episodes",
   );
+  const detailTabsRef = useRef<HTMLElement>(null);
+  const detailTabIndicatorRef = useRef<HTMLDivElement>(null);
+  const playbackAudioRef = useRef<HTMLDivElement>(null);
+  const playbackAudioIndicatorRef = useRef<HTMLDivElement>(null);
   const [expandedRelated, setExpandedRelated] = useState<{
     id: number;
     edges: RelatedEdge[];
@@ -220,6 +224,35 @@ export function AnimeDetails({
   useEffect(() => () => relatedAbort.current?.abort(), [anime.id]);
   const hasDub = providerHasDub || (indexedDubId !== null && indexedDubId === anime.idMal);
   const audio = hasDub ? preferredAudio : "sub";
+
+  useLayoutEffect(() => {
+    const nav = detailTabsRef.current;
+    const indicator = detailTabIndicatorRef.current;
+    const active = nav?.querySelector<HTMLButtonElement>(
+      'button[role="tab"][aria-selected="true"]',
+    );
+    if (!nav || !indicator || !active) return;
+    const navRect = nav.getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.transform = `translateX(${rect.left - navRect.left + nav.scrollLeft}px)`;
+  }, [tab, related.length, anime.recommendations?.nodes?.length ?? 0, total]);
+
+  useLayoutEffect(() => {
+    const group = playbackAudioRef.current;
+    const indicator = playbackAudioIndicatorRef.current;
+    const active = group?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!group || !indicator || !active) {
+      if (indicator) indicator.style.opacity = "0";
+      return;
+    }
+    const groupRect = group.getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    indicator.style.opacity = "1";
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.height = `${rect.height}px`;
+    indicator.style.transform = `translate(${rect.left - groupRect.left}px, ${rect.top - groupRect.top}px)`;
+  }, [audio, hasDub]);
   const matches = accounts.libraryEntries.filter((entry) =>
     sameAnime(entry.anime, anime),
   );
@@ -473,10 +506,12 @@ export function AnimeDetails({
         </div>
       )}
       <nav
+        ref={detailTabsRef}
         className="detail-section-tabs"
         aria-label="Anime sections"
         role="tablist"
       >
+        <div ref={detailTabIndicatorRef} className="detail-tab-indicator" aria-hidden="true" />
         {(
           [
             ["episodes", "Episodes", total],
@@ -600,10 +635,12 @@ export function AnimeDetails({
               <span>Selected: Episode {selected}</span>
             </header>
             <div
+              ref={playbackAudioRef}
               className="detail-audio"
               role="group"
               aria-label="Playback language"
             >
+              <div ref={playbackAudioIndicatorRef} className="detail-audio-indicator" aria-hidden="true" />
               {(hasDub ? ["sub", "dub"] as const : ["sub"] as const).map((value) => (
                 <button
                   key={value}

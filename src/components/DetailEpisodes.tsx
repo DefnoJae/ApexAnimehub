@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Grid2X2, ListOrdered } from "lucide-react";
 import {
   fetchEpisodeMetadata,
@@ -44,6 +44,8 @@ export function DetailEpisodes({
     [language, setLanguage] = useState<"all" | "sub" | "dub">("all"),
     [availabilityError, setAvailabilityError] = useState(""),
     [retry, setRetry] = useState(0);
+  const availabilityRef = useRef<HTMLDivElement>(null);
+  const availabilityIndicatorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -77,6 +79,18 @@ export function DetailEpisodes({
         onSelect(available[0]);
     }
   }, [language, availability, selected, onSelect]);
+
+  useLayoutEffect(() => {
+    const group = availabilityRef.current;
+    const indicator = availabilityIndicatorRef.current;
+    const active = group?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!group || !indicator || !active) return;
+    const groupRect = group.getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.height = `${rect.height}px`;
+    indicator.style.transform = `translate(${rect.left - groupRect.left}px, ${rect.top - groupRect.top}px)`;
+  }, [language, availability]);
   useEffect(() => {
     setSearch("");
     setLimit(50);
@@ -145,10 +159,12 @@ export function DetailEpisodes({
         </button>
       </div>
       <div
+        ref={availabilityRef}
         className="detail-availability-filters"
         role="group"
         aria-label="Episode availability"
       >
+        <div ref={availabilityIndicatorRef} className="detail-availability-indicator" aria-hidden="true" />
         <button
           aria-pressed={language === "all"}
           onClick={() => {

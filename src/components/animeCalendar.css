@@ -67,6 +67,8 @@
   border-radius: 22px;
   padding: 3px;
   background: #ffffff06;
+  position: relative;
+  isolation: isolate;
 }
 .calendar-language button {
   padding: 6px 15px;
@@ -77,10 +79,26 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  position: relative;
+  z-index: 1;
+  transition: color 180ms ease;
 }
 .calendar-language [aria-pressed="true"] {
-  background: #aa76ee;
   color: #160e21;
+}
+.calendar-language-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 18px;
+  background: #aa76ee;
+  z-index: 0;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+  pointer-events: none;
 }
 .calendar-search {
   display: flex;
@@ -184,9 +202,12 @@
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 18px;
+  position: relative;
+  isolation: isolate;
 }
 .calendar-week-tabs button {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -197,6 +218,7 @@
   font-size: 14px;
   color: #a79db3;
   cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease;
 }
 .calendar-week-tabs button small {
   font-size: 10px;
@@ -204,12 +226,24 @@
 }
 .calendar-week-tabs [aria-selected="true"] {
   color: #f4ecff;
-  background: #ffffff0c;
-  border-color: #ffffff10;
 }
 .calendar-week-tabs button:hover {
-  background: #ffffff08;
   color: #e3d4f8;
+}
+.calendar-day-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 22px;
+  background: #ffffff0c;
+  border: 1px solid #ffffff10;
+  z-index: 0;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+  pointer-events: none;
 }
 .calendar-week-tabs i {
   width: 4px;
@@ -678,7 +712,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .calendar-release-art,
-  .calendar-release-art > img {
+  .calendar-release-art > img,
+  .calendar-language-indicator,
+  .calendar-day-indicator,
+  .calendar-language button,
+  .calendar-week-tabs button {
     transition: none;
   }
   .calendar-skeleton > div,

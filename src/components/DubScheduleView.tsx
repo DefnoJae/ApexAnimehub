@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -54,8 +54,26 @@ export function ScheduleLanguageToggle({
   onChange: (value: ScheduleLanguage) => void;
   label?: string;
 }) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    const indicator = indicatorRef.current;
+    const active = group?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]',
+    );
+    if (!group || !indicator || !active) return;
+    const groupRect = group.getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.height = `${rect.height}px`;
+    indicator.style.transform = `translate(${rect.left - groupRect.left}px, ${rect.top - groupRect.top}px)`;
+  }, [value, label]);
+
   return (
-    <div className="calendar-language" role="group" aria-label={label}>
+    <div ref={groupRef} className="calendar-language" role="group" aria-label={label}>
+      <div ref={indicatorRef} className="calendar-language-indicator" aria-hidden="true" />
       {(["all", "sub", "dub"] as const).map((language) => (
         <button
           key={language}
@@ -156,6 +174,8 @@ export const DubScheduleView = ({
   const [monthOpen, setMonthOpen] = useState(false),
     [search, setSearch] = useState(""),
     [reload, setReload] = useState(0);
+  const dayTabsRef = useRef<HTMLDivElement>(null);
+  const dayIndicatorRef = useRef<HTMLDivElement>(null);
   const week = sundayWeek(selected),
     grid = monthGrid(month);
   const start = +(monthOpen ? grid.start : week.start),
@@ -257,6 +277,20 @@ export const DubScheduleView = ({
     return map;
   }, [filtered]);
   const entries = grouped.get(dateKey(selected)) || [];
+  useLayoutEffect(() => {
+    const group = dayTabsRef.current;
+    const indicator = dayIndicatorRef.current;
+    const active = group?.querySelector<HTMLButtonElement>(
+      'button[role="tab"][aria-selected="true"]',
+    );
+    if (!group || !indicator || !active) return;
+    const groupRect = group.getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.height = `${rect.height}px`;
+    indicator.style.transform = `translate(${rect.left - groupRect.left + group.scrollLeft}px, ${rect.top - groupRect.top}px)`;
+  }, [selected, grouped, now]);
+
   const setPreference = <K extends keyof CalendarPreferences>(
     key: K,
     value: CalendarPreferences[K],
@@ -445,10 +479,12 @@ export const DubScheduleView = ({
         </button>
       </div>
       <div
+        ref={dayTabsRef}
         className="calendar-week-tabs"
         role="tablist"
         aria-label="Days of the week"
       >
+        <div ref={dayIndicatorRef} className="calendar-day-indicator" aria-hidden="true" />
         {days.map((name, index) => {
           const date = new Date(week.start);
           date.setDate(date.getDate() + index);
