@@ -22,6 +22,7 @@ import { HeroBackdrop } from "./HeroBackdrop";
 import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
 import { DetailComments } from "./DetailComments";
+import { fetchMalReviews } from "../utils/malReviews";
 import { PosterCaption } from "./PosterCaption";
 import { DetailEpisodes } from "./DetailEpisodes";
 import { QuickList } from "./HomeDashboard";
@@ -225,6 +226,14 @@ export function AnimeDetails({
   useEffect(() => () => relatedAbort.current?.abort(), [anime.id]);
   const hasDub = providerHasDub || (indexedDubId !== null && indexedDubId === anime.idMal);
   const audio = hasDub ? preferredAudio : "sub";
+
+  useEffect(() => {
+    // Prefetch MAL reviews so the Comments tab opens instantly.
+    if (!anime.idMal) return;
+    const controller = new AbortController();
+    void fetchMalReviews(anime.idMal, 1, controller.signal).catch(() => {});
+    return () => controller.abort();
+  }, [anime.idMal]);
 
   useLayoutEffect(() => {
     const nav = detailTabsRef.current;
