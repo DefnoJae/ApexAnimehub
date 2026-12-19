@@ -22,7 +22,7 @@ import { HeroBackdrop } from "./HeroBackdrop";
 import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
 import { DetailComments } from "./DetailComments";
-import { fetchMalReviews } from "../utils/malReviews";
+import { fetchAnimeReviews } from "../utils/animeReviews";
 import { PosterCaption } from "./PosterCaption";
 import { DetailEpisodes } from "./DetailEpisodes";
 import { QuickList } from "./HomeDashboard";
@@ -228,12 +228,12 @@ export function AnimeDetails({
   const audio = hasDub ? preferredAudio : "sub";
 
   useEffect(() => {
-    // Prefetch MAL reviews so the Comments tab opens instantly.
-    if (!anime.idMal) return;
+    // Prefetch AniList reviews through the shared AniList budget so the tab feels instant
+    // without creating extra rate-limit pressure.
     const controller = new AbortController();
-    void fetchMalReviews(anime.idMal, 1, controller.signal).catch(() => {});
+    void fetchAnimeReviews(anime.id, 1, controller.signal).catch(() => {});
     return () => controller.abort();
-  }, [anime.idMal]);
+  }, [anime.id]);
 
   useLayoutEffect(() => {
     const nav = detailTabsRef.current;
@@ -585,7 +585,7 @@ export function AnimeDetails({
               aria-labelledby="detail-tab-comments"
               className="detail-comments-panel glass"
             >
-              <DetailComments malId={anime.idMal ?? undefined} />
+              <DetailComments anilistId={anime.id} />
             </section>
           )}
           {(tab === "related" || tab === "recommendations") && (

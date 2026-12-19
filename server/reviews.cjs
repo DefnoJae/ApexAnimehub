@@ -1,91 +1,126 @@
 const cache = new Map();
 const pending = new Map();
-const DAY = 6 * 60 * 60 * 1000;
+const CACHE_TTL = 30 * 60 * 1000;
+const PAGE_SIZE = 25;
+const MAX_PAGE = 1000;
 
 function clean(value) {
   return String(value || "")
     .replace(/\r\n/g, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/~~([\s\S]*?)~~/g, "$1")
+    .replace(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/gi, "")
+    .replace(/https?:\/\/[^\s)]+?\.(?:png|jpe?g|gif|webp|avif|bmp|svg)(?:\?[^\s)]*)?/gi, "")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1")
-    .replace(/\\n/g, "\n")
+    .replace(/`{1,3}([^`]+)`{1,3}/g, "$1")
+    .replace(/[*_>#]/g, "")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
-function avatar(user) {
-  const images = (user && user.images) || {};
-  const pick = (images.webp && images.webp.image_url) || (images.jpg && images.jpg.image_url) || "";
-  return /^https?:\/\//.test(pick) ? pick : "";
+function isSpoilerText(text, summary) {
+  const joined = text + " " + summary;
+  if (/spoiler\s*free|free\s+of\s+spoilers|no\s+spoiler/i.test(joined)) return false;
+  return /spoiler/i.test(joined);
 }
 
-function normalizeReview(entry) {
-  const text = clean(entry && entry.review);
+function normalize(node) {
+  const body = clean(node && node.body);
+  const summary = clean(node && node.summary);
+  const text = body || summary;
   if (!text) return null;
-  const user = (entry && entry.user && entry.user.username) || "MAL user";
+  const created = Number(node && node.createdAt);
+  const score = Number(node && node.score);
   return {
-    id: Number(entry && entry.mal_id) || 0,
-    user,
-    avatar: avatar(entry && entry.user),
-    url: typeof (entry && entry.url) === "string" ? entry.url : "",
-    score: Number.isFinite(Number(entry && entry.score)) ? Number(entry.score) : null,
-    date: typeof (entry && entry.date) === "string" ? entry.date : "",
-    spoiler: !!(entry && entry.is_spoiler),
-    helpful: Number.isFinite(Number(entry && entry.reactions && entry.reactions.overall))
-      ? Number(entry.reactions.overall)
-      : 0,
+    id: Number(node && node.id) || 0,
+    user: String((node && node.user && node.user.name) || "AniList user"),
+    url: typeof (node && node.siteUrl) === "string" ? node.siteUrl : "",
+    score: Number.isFinite(score) && score > 0 ? Math.round(score / 10) : null,
+    date: Number.isFinite(created) && created > 0 ? new Date(created * 1000).toISOString() : "",
+    spoiler: isSpoilerText(text, summary),
+    helpful: Number.isFinite(Number(node && node.rating)) ? Number(node.rating) : 0,
     text,
+    summary,
   };
 }
 
-async function fetchJson(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: "application/json", "User-Agent": "ApexAnimehub/1.0" },
-    });
-    if (!response.ok) throw new Error("MAL reviews unavailable (" + response.status + ")");
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
+const QUERY = `query($id:Int,$page:Int,$perPage:Int){
+  Media(id:$id,type:ANIME){
+    id
+    reviews(page:$page,perPage:$perPage,sort:RATING_DESC){
+      pageInfo{hasNextPage currentPage}
+      nodes{
+        id summary score rating siteUrl createdAt
+        user{name}
+        body(asHtml:false)
+      }
+    }
   }
-}
+}`;
 
-async function fetchReviews(malId, page) {
-  const key = malId + ":" + page;
+async function fetchReviews(anilistId, page) {
+  const key = anilistId + ":" + page;
   const saved = cache.get(key);
-  if (saved && Date.now() - saved.at < DAY) return saved.value;
+  if (saved && Date.now() - saved.at < CACHE_TTL) return saved.value;
   if (pending.has(key)) return pending.get(key);
+
   const task = (async () => {
-    const data = await fetchJson(
-      "https://api.jikan.moe/v4/anime/" + malId + "/reviews?page=" + page + "&preliminary=true&spoilers=true"
-    );
+    const response = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: QUERY, variables: { id: anilistId, page, perPage: PAGE_SIZE } }),
+    });
+    const body = await response.text();
+    let data = null;
+    try {
+      data = body ? JSON.parse(body) : null;
+    } catch {}
+    if (!response.ok) {
+      const err = new Error("AniList reviews unavailable (" + response.status + ")");
+      err.status = response.status;
+      throw err;
+    }
+    if (!data || (Array.isArray(data.errors) && data.errors.length)) {
+      throw new Error("AniList GraphQL error while loading reviews");
+    }
+    const media = data.data && data.data.Media;
+    const reviewData = media && media.reviews;
+    if (!media || !reviewData || !Array.isArray(reviewData.nodes)) {
+      throw new Error("AniList review data was incomplete");
+    }
     const value = {
-      reviews: Array.isArray(data && data.data)
-        ? data.data.map(normalizeReview).filter(Boolean).slice(0, 20)
-        : [],
+      reviews: reviewData.nodes.map(normalize).filter(Boolean),
       pagination: {
-        hasNextPage: !!(data && data.pagination && data.pagination.has_next_page),
-        page: Number(data && data.pagination && data.pagination.current_page) || page,
+        hasNextPage: !!(reviewData.pageInfo && reviewData.pageInfo.hasNextPage),
+        page: Number(reviewData.pageInfo && reviewData.pageInfo.currentPage) || page,
       },
     };
-    if (cache.size >= 200) cache.delete(cache.keys().next().value);
+    if (cache.size >= 300) cache.delete(cache.keys().next().value);
     cache.set(key, { at: Date.now(), value });
     return value;
   })().finally(() => pending.delete(key));
+
   pending.set(key, task);
   return task;
 }
 
 async function handler(req, res) {
   const url = new URL(req.url, "https://localhost");
-  const malId = Number(url.searchParams.get("malId"));
-  const page = Math.max(1, Math.min(10, Number(url.searchParams.get("page") || "1") || 1));
-  if (!/^\d+$/.test(String(url.searchParams.get("malId") || "")) || malId <= 0) {
+  const idValue = url.searchParams.get("anilistId") || url.searchParams.get("id") || "";
+  const pageValue = url.searchParams.get("page") || "1";
+  const anilistId = Number(idValue);
+  const requestedPage = Number(pageValue);
+  if (!/^\d+$/.test(idValue) || !Number.isSafeInteger(anilistId) || anilistId <= 0) {
     res.writeHead(400, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ error: "Invalid MAL id" }));
+    return res.end(JSON.stringify({ error: "Invalid AniList id" }));
   }
+  if (!/^\d+$/.test(pageValue) || !Number.isSafeInteger(requestedPage) || requestedPage <= 0) {
+    res.writeHead(400, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ error: "Invalid review page" }));
+  }
+  const page = Math.min(requestedPage, MAX_PAGE);
   try {
-    const value = await fetchReviews(malId, page);
+    const value = await fetchReviews(anilistId, page);
     res.writeHead(200, {
       "Content-Type": "application/json",
       "Cache-Control": "public, max-age=1800, s-maxage=21600, stale-while-revalidate=86400",
@@ -93,8 +128,8 @@ async function handler(req, res) {
     return res.end(JSON.stringify(value));
   } catch (error) {
     res.writeHead(503, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-    return res.end(JSON.stringify({ error: "MAL reviews unavailable" }));
+    return res.end(JSON.stringify({ error: "AniList reviews unavailable" }));
   }
 }
 
-module.exports = { handler, fetchReviews, normalizeReview };
+module.exports = { handler, fetchReviews, normalize };
