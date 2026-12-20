@@ -588,11 +588,12 @@
   font-size: 12px;
 }
 .calendar-popover-release {
+  position: relative;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 5px;
+  padding: 9px 34px 9px 5px;
   border: 0;
   border-radius: 8px;
   background: none;
@@ -600,10 +601,12 @@
   cursor: pointer;
   text-align: left;
 }
-.calendar-popover-release:hover {
+.calendar-popover-release:hover,
+.calendar-popover-release:focus-visible {
   background: #ffffff08;
+  outline: none;
 }
-.calendar-popover-release > span {
+.calendar-popover-release-copy {
   min-width: 0;
   flex: 1;
 }
@@ -792,7 +795,7 @@
   height: 28px;
   padding: 0;
   border: 1px solid #ffffff1c;
-  border-radius: 9px;
+  border-radius: 999px;
   background: #14111acc;
   color: #c9bdd8;
   cursor: pointer;
@@ -833,12 +836,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 2;
 }
 .calendar-reminder-bell-popover {
   width: 28px;
   height: 28px;
   opacity: 0;
-  transform: scale(0.96);
+  transform: scale(0.92);
   pointer-events: none;
 }
 .calendar-reminder-bell-popover svg {
