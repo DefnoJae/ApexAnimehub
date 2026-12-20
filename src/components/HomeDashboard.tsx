@@ -508,7 +508,7 @@ export function LatestEpisodes({
   return (
     <section className="discovery-section" aria-label="Latest Episodes">
       <div className="section-heading">
-        <h2>Latest Episodes</h2>
+        <h2 className="discovery-title">Latest Episodes</h2>
         <div
           className="language-toggle glass"
           role="group"

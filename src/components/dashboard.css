@@ -1137,6 +1137,15 @@ input:focus-visible {
   font-weight: 900;
   font-style: italic;
 }
+.discovery-refresh .discovery-heading h1.discovery-title,
+.section-heading h2.discovery-title,
+.my-library .section-heading h1.discovery-title {
+  font-size: 30px;
+  font-weight: 900;
+  font-style: normal;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
 .my-library > p {
   color: #bbb5c9;
   margin: 12px 0;

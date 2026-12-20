@@ -293,7 +293,7 @@ export function MyList({
   return (
     <section className="my-library">
       <div className="section-heading">
-        <h1>My List</h1>
+        <h1 className="discovery-title">My List</h1>
         <button
           className="hero-secondary glass"
           disabled={accounts.libraryLoading}

@@ -427,6 +427,7 @@ test("Latest Episodes polls every five minutes", async () => {
       ),
     );
     expect(fetchAnilist).toHaveBeenCalledTimes(1);
+    expect(node.querySelector(".section-heading h2")?.classList.contains("discovery-title")).toBe(true);
     await act(async () => {
       jest.advanceTimersByTime(299_999);
     });

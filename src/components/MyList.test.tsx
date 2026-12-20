@@ -61,6 +61,7 @@ test("My List sorts by real entry updates and personal score, with compact score
         />,
       ),
     );
+    expect(host.querySelector(".my-library h1")?.classList.contains("discovery-title")).toBe(true);
     expect(host.querySelector(".poster-title")?.textContent).toBe(
       "Recent addition",
     );

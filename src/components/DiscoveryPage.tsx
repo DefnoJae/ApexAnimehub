@@ -349,7 +349,7 @@ export function DiscoveryPage({
     <section className="discovery-page discovery-refresh">
       <header className="discovery-heading">
         <div>
-          <h1>Discover Anime</h1>
+          <h1 className="discovery-title">Discover Anime</h1>
           <p>{visible.length} anime loaded</p>
         </div>
       </header>

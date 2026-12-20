@@ -67,6 +67,7 @@ test("loads 50 posters, keeps quick list controls, and appends after a debounced
   );
   expect(fetchDiscovery).toHaveBeenCalledTimes(1);
   expect(node.querySelectorAll(".poster-card")).toHaveLength(50);
+  expect(node.querySelector(".discovery-heading h1")?.classList.contains("discovery-title")).toBe(true);
   expect(
     node.querySelector(".poster-card .poster-caption small")?.textContent,
   ).toBe("2009 · TV · 175eps");
