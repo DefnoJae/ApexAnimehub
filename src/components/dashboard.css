@@ -2812,3 +2812,38 @@ input:focus-visible {
     animation: none;
   }
 }
+
+/* Episode reminder alert */
+.episode-alert-copy {
+  margin: 0 0 12px;
+  color: #b7afc2;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.episode-alert-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #fff;
+  border-radius: 11px;
+  background: #f6f3fa;
+  color: #17131d;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.episode-alert-details:hover,
+.episode-alert-details:focus-visible {
+  background: #e7e0ee;
+}
+.episode-alert-details svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: #17131d;
+}
+.episode-alert-poster img {
+  background: #2a2333;
+}

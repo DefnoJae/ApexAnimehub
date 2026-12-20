@@ -26,6 +26,8 @@ import {
 import { StyledSelect } from "./StyledSelect";
 import { CalendarMonth } from "./CalendarMonth";
 import { ScheduleFinale } from "./ScheduleFinale";
+import { ReminderBellButton } from "./ReminderBellButton";
+import { useEpisodeReminders } from "../hooks/useEpisodeReminders";
 import "./animeCalendar.css";
 const days = [
   "Sunday",
@@ -99,19 +101,33 @@ export function ScheduleCard({
   release,
   now,
   onSelect,
+  reminderActive,
+  onToggleReminder,
 }: {
   release: CalendarRelease;
   now: number;
   onSelect: (release: CalendarRelease) => void;
+  reminderActive: boolean;
+  onToggleReminder: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const image =
     release.anime.bannerImage || release.anime.coverImage?.extraLarge;
+  const title = getDisplayTitle(release.anime);
   return (
-    <button
+    <div
       className="calendar-release-card"
       onClick={() => onSelect(release)}
-      title={getDisplayTitle(release.anime)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(release);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      title={title}
     >
       <span className="calendar-release-art">
         {image && !failed ? (
@@ -129,15 +145,23 @@ export function ScheduleCard({
         <span className="calendar-language-badge">
           {release.language.toUpperCase()}
         </span>
-        <span
-          className={
-            "calendar-countdown" + (release.at > now ? " is-upcoming" : "")
-          }
-        >
-          {relativeRelease(release.at, now)}
+        <span className="calendar-countdown-cluster">
+          <span
+            className={
+              "calendar-countdown" + (release.at > now ? " is-upcoming" : "")
+            }
+          >
+            {relativeRelease(release.at, now)}
+          </span>
+          <ReminderBellButton
+            active={reminderActive}
+            className="calendar-reminder-bell-card"
+            label={`${reminderActive ? "Turn off" : "Set"} reminder for ${title} episode ${release.episode}`}
+            onClick={onToggleReminder}
+          />
         </span>
       </span>
-      <strong>{getDisplayTitle(release.anime)}</strong>
+      <strong>{title}</strong>
       <span className="calendar-release-time">
         <time dateTime={new Date(release.at).toISOString()}>
           {new Date(release.at).toLocaleTimeString([], {
@@ -152,7 +176,7 @@ export function ScheduleCard({
         !["aired", "airing", "upcoming"].includes(
           release.note.toLowerCase(),
         ) && <small className="calendar-release-note">{release.note}</small>}
-    </button>
+    </div>
   );
 }
 export const DubScheduleView = ({
@@ -195,6 +219,7 @@ export const DubScheduleView = ({
   const [loading, setLoading] = useState(result.entries.length === 0),
     [notice, setNotice] = useState(""),
     [now, setNow] = useState(Date.now());
+  const reminders = useEpisodeReminders({ releases: result.entries, now });
   const lastReload = useRef(0);
   useEffect(() => {
     try {
@@ -560,6 +585,8 @@ export const DubScheduleView = ({
                 release={release}
                 now={now}
                 onSelect={selectRelease}
+                reminderActive={reminders.isReminderSet(release.key)}
+                onToggleReminder={() => reminders.toggleReminder(release, getDisplayTitle(release.anime))}
               />
             ))}
           </div>
@@ -593,6 +620,8 @@ export const DubScheduleView = ({
           controls={controls(true)}
           status={status}
           loading={loading}
+          isReminderSet={reminders.isReminderSet}
+          onToggleReminder={(release, title) => reminders.toggleReminder(release, title)}
           onDay={(date) => {
             setSelected(date);
             setMonthOpen(false);

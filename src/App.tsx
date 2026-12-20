@@ -15,6 +15,8 @@ import { DubScheduleView } from "./components/DubScheduleView";
 import { useAccounts } from "./hooks/useAccounts";
 import { useRatingPrompt } from "./hooks/useRatingPrompt";
 import { RatingPrompt } from "./components/RatingPrompt";
+import { useEpisodeReminderAlerts } from "./hooks/useEpisodeReminderAlerts";
+import { EpisodeReminderPrompt } from "./components/EpisodeReminderPrompt";
 import { AccountSettings } from "./components/AccountSettings";
 import { AnimeDetails, nextDetailEpisode } from "./components/AnimeDetails";
 import { sameAnime } from "./hooks/useLibrary";
@@ -63,6 +65,7 @@ export default function App() {
     accounts,
     isWatching: !!route.play || !!miniPlayback,
   });
+  const episodeReminders = useEpisodeReminderAlerts(!!route.play || !!miniPlayback || !!ratingPrompt.promptAnime);
   const view = route.view;
   const [watchOrderAnime, setWatchOrderAnime] = useState<DashboardAnime | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1104,6 +1107,15 @@ export default function App() {
           isSubmitting={ratingPrompt.isSubmitting}
         />
       )}
+      <EpisodeReminderPrompt
+        alert={episodeReminders.alert}
+        queueLength={episodeReminders.queueLength}
+        onDismiss={() => episodeReminders.alert && episodeReminders.dismissAlert(episodeReminders.alert.key)}
+        onOpen={(alert) => {
+          episodeReminders.dismissAlert(alert.key);
+          navigate(animePage(alert.animeId));
+        }}
+      />
     </div>
   );
 }

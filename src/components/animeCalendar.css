@@ -771,3 +771,98 @@
     animation: none;
   }
 }
+
+/* Episode reminders */
+.calendar-countdown-cluster {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.calendar-countdown-cluster .calendar-countdown {
+  position: static;
+}
+.calendar-reminder-bell {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #ffffff1c;
+  border-radius: 9px;
+  background: #14111acc;
+  color: #c9bdd8;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.calendar-reminder-bell:hover,
+.calendar-reminder-bell:focus-visible {
+  color: #fff;
+  border-color: #d5b3ff99;
+  background: #3a2a52e8;
+}
+.calendar-reminder-bell.is-active {
+  color: #f0d7ff;
+  border-color: #bd8bf0a0;
+  background: #543472e8;
+}
+.calendar-reminder-bell-card {
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+}
+.calendar-release-card:hover .calendar-reminder-bell-card,
+.calendar-release-card:focus-within .calendar-reminder-bell-card,
+.calendar-reminder-bell-card:focus-visible,
+.calendar-reminder-bell-card.is-active {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.calendar-popover-release-action {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.calendar-reminder-bell-popover {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+}
+.calendar-reminder-bell-popover svg {
+  width: 15px;
+  height: 15px;
+}
+.calendar-popover-release:hover .calendar-reminder-bell-popover,
+.calendar-popover-release:focus-within .calendar-reminder-bell-popover,
+.calendar-reminder-bell-popover:focus-visible,
+.calendar-reminder-bell-popover.is-active {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .calendar-reminder-bell-card,
+  .calendar-reminder-bell-popover {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-reminder-bell {
+    transition: none;
+  }
+}

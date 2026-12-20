@@ -4,6 +4,7 @@ import { isScheduleFinale, ScheduleFinale } from "./ScheduleFinale";
 import { ChevronLeft, ChevronRight, Flag, X } from "lucide-react";
 import { CalendarRelease, dateKey, monthGrid } from "../utils/animeSchedule";
 import { getDisplayTitle } from "../utils/schedule";
+import { ReminderBellButton } from "./ReminderBellButton";
 export function CalendarMonth({
   month,
   onMonth,
@@ -15,6 +16,8 @@ export function CalendarMonth({
   controls,
   status,
   loading,
+  isReminderSet,
+  onToggleReminder,
 }: {
   month: Date;
   onMonth: (date: Date) => void;
@@ -26,6 +29,8 @@ export function CalendarMonth({
   controls: React.ReactNode;
   status: React.ReactNode;
   loading: boolean;
+  isReminderSet?: (key: string) => boolean;
+  onToggleReminder?: (release: CalendarRelease, title: string) => void;
 }) {
   const [expanded, setExpanded] = useState<{
     date: Date;
@@ -318,35 +323,57 @@ export function CalendarMonth({
             {loading ? (
               <p role="status">Loading releases...</p>
             ) : releases.length ? (
-              releases.map((release) => (
-                <button
-                  className="calendar-popover-release"
-                  key={release.key}
-                  onClick={() => onSelect(release)}
-                  onPointerEnter={() =>
-                    setHovered({ day: dateKey(expanded.date), release })
-                  }
-                  onFocus={() =>
-                    setHovered({ day: dateKey(expanded.date), release })
-                  }
-                >
-                  <i className={release.language} />
-                  <span>
-                    <strong>{getDisplayTitle(release.anime)}</strong>
-                    <small>
-                      {release.language.toUpperCase()} · Episode{" "}
-                      {release.episode}
-                      <ScheduleFinale release={release} />
-                    </small>
-                  </span>
-                  <time dateTime={new Date(release.at).toISOString()}>
-                    {new Date(release.at).toLocaleTimeString([], {
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                  </time>
-                </button>
-              ))
+              releases.map((release) => {
+                const title = getDisplayTitle(release.anime);
+                const reminderActive = isReminderSet?.(release.key) ?? false;
+                return (
+                  <div
+                    className="calendar-popover-release"
+                    key={release.key}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSelect(release)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onSelect(release);
+                      }
+                    }}
+                    onPointerEnter={() =>
+                      setHovered({ day: dateKey(expanded.date), release })
+                    }
+                    onFocus={() =>
+                      setHovered({ day: dateKey(expanded.date), release })
+                    }
+                  >
+                    <i className={release.language} />
+                    <span className="calendar-popover-release-copy">
+                      <strong>{title}</strong>
+                      <small>
+                        {release.language.toUpperCase()} · Episode {release.episode}
+                        <ScheduleFinale release={release} />
+                      </small>
+                    </span>
+                    <time dateTime={new Date(release.at).toISOString()}>
+                      {new Date(release.at).toLocaleTimeString([], {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </time>
+                    {onToggleReminder && (
+                      <span className="calendar-popover-release-action">
+                        <ReminderBellButton
+                          active={reminderActive}
+                          className="calendar-reminder-bell-popover"
+                          label={`${reminderActive ? "Turn off" : "Set"} reminder for ${title} episode ${release.episode}`}
+                          onClick={() => onToggleReminder(release, title)}
+                        />
+                      </span>
+                    )}
+                  </div>
+                );
+              })
             ) : (
               <p>No scheduled releases match this date and your filters.</p>
             )}
