@@ -861,3 +861,65 @@ test("a Nyaa 429 falls back to AnimeTosho feed search for the same episode", asy
     global.fetch = before;
   }
 });
+
+test("an AniZip mapping without episode data uses the verified AniDB ID bridge", async () => {
+  const before = global.fetch;
+  const hash = "f".repeat(40);
+  const urls = [];
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    urls.push(u.href);
+    if (u.hostname === "api.ani.zip" && u.searchParams.get("anilist_id") === "207329")
+      return Response.json({
+        mappings: { anilist_id: 207329, mal_id: 63431, anidb_id: null },
+        episodes: {},
+        images: [],
+      });
+    if (u.hostname === "api.ani.zip" && u.searchParams.get("anidb_id") === "19881")
+      return Response.json({
+        mappings: { anidb_id: 19881 },
+        titles: { en: "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life" },
+        episodes: { "5": { anidbEid: 317990, seasonNumber: 1 } },
+      });
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("eid") === "317990")
+      return Response.json([
+        {
+          anidb_eid: 317990,
+          title: "[Doomdos] - Show - S01E05 [1080p]",
+          id: 2200001,
+        },
+      ]);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("id") === "2200001")
+      return Response.json({
+        id: 2200001,
+        files: [
+          {
+            filename: "Show S01E05.mkv",
+            attachments: [
+              {
+                id: 3818183,
+                type: "subtitle",
+                info: { language_code: "eng", format: "SRT", name: "English" },
+                url: "https://storage.animetosho.net/attachments/1000d/4007.xz",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net")
+      return new Response("1\n00:00:13,140 --> 00:00:13,970\nLily?\n");
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(207329, 5, "");
+    assert.equal(result.tracks.length, 1);
+    assert.equal(result.tracks[0].id, "3818183");
+    assert.ok(result.tracks[0].cues.some((cue) => /Lily/.test(cue.text)));
+    assert.ok(
+      urls.every((url) => !url.includes("nyaa.si") && !url.includes("/feed/json?q=")),
+      "the AniDB episode feed avoids Nyaa search entirely",
+    );
+  } finally {
+    global.fetch = before;
+  }
+});

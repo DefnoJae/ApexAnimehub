@@ -1,7 +1,11 @@
 // SignSync adapts SeaSubs' episode matching, bounded XZ reader and signs extraction.
 const { timingCues, deriveSignsSongsAss } = require("./signsync-text.cjs");
 const cache = new Map(),
-  pending = new Map();
+  pending = new Map(),
+  aidCache = new Map();
+// AniZip occasionally lacks an AniDB ID for brand-new seasons even though
+// AnimeTosho indexes them; these are verified AniDB anime IDs.
+const ANIDB_AIDS = { 207329: 19881 };
 const LIMIT = 2 * 1024 * 1024;
 function allowed(raw) {
   const u = new URL(raw);
@@ -329,11 +333,15 @@ async function feedSearchRows(title, episode, season, signal) {
         14000,
       );
       if (!Array.isArray(feed)) continue;
-      return feed.map((entry) => ({
-        id: Number(entry.nyaa_id),
-        hash: String(entry.info_hash || "").toLowerCase(),
-        title: String(entry.title || ""),
-      }));
+      const aid = Number(feed.find((entry) => entry.anidb_aid)?.anidb_aid);
+      return {
+        aid: Number.isSafeInteger(aid) && aid > 0 ? aid : 0,
+        rows: feed.map((entry) => ({
+          id: Number(entry.nyaa_id),
+          hash: String(entry.info_hash || "").toLowerCase(),
+          title: String(entry.title || ""),
+        })),
+      };
     } catch (err) {
       lastError = err;
       if (signal.aborted) break;
@@ -341,7 +349,7 @@ async function feedSearchRows(title, episode, season, signal) {
   }
   throw lastError || new Error("AnimeTosho feed search unavailable");
 }
-async function nyaaTracks(title, episode, season, signal) {
+async function nyaaTracks(title, episode, season, signal, onAid) {
   if (!title) return [];
   let rows = [];
   try {
@@ -357,7 +365,9 @@ async function nyaaTracks(title, episode, season, signal) {
   }
   if (!rows.length) {
     try {
-      rows = await feedSearchRows(title, episode, season, signal);
+      const found = await feedSearchRows(title, episode, season, signal);
+      rows = found.rows;
+      if (found.aid) onAid?.(found.aid);
     } catch (err) {
       if (!String(err).includes("(404)"))
         console.error("SignSync AnimeTosho search failed", String(err));
@@ -438,9 +448,9 @@ async function search(id, episode, preferredTitle) {
       if (!clientTitle) throw err;
     }
     const info = mapping?.episodes?.[String(episode)],
-      eid = Number(info?.anidbEid),
       season = Number(info?.seasonNumber) || 1;
-    const title =
+    let eid = Number(info?.anidbEid);
+    let title =
       clientTitle ||
       String(
         mapping?.titles?.en ||
@@ -448,6 +458,34 @@ async function search(id, episode, preferredTitle) {
           mapping?.titles?.ja ||
           "",
       ).trim();
+    const mappedAid = Number(mapping?.mappings?.anidb_id);
+    const aid =
+      (Number.isSafeInteger(mappedAid) && mappedAid > 0 ? mappedAid : 0) ||
+      aidCache.get(id) ||
+      ANIDB_AIDS[id] ||
+      0;
+    if (aid > 0 && !eid) {
+      try {
+        const byAid = await json(
+          "https://api.ani.zip/mappings?anidb_id=" + aid,
+          signal,
+        );
+        if (Number(byAid?.mappings?.anidb_id) === aid) {
+          const byAidEp = byAid.episodes?.[String(episode)];
+          eid = Number(byAidEp?.anidbEid);
+          if (!title)
+            title = String(
+              byAid.titles?.en ||
+                byAid.titles?.["x-jat"] ||
+                byAid.titles?.ja ||
+                "",
+            ).trim();
+        }
+      } catch (err) {
+        if (!String(err).includes("(404)"))
+          console.error("SignSync AniDB lookup failed", id, aid, String(err));
+      }
+    }
     const tracks = [];
     let reached = Boolean(mapping);
     if (Number.isSafeInteger(eid) && eid > 0) {
@@ -513,7 +551,13 @@ async function search(id, episode, preferredTitle) {
     }
     if (!tracks.length && title) {
       try {
-        const fallback = await nyaaTracks(title, episode, season, signal);
+        const fallback = await nyaaTracks(
+          title,
+          episode,
+          season,
+          signal,
+          (found) => aidCache.set(id, found),
+        );
         reached = true;
         tracks.push(...fallback);
       } catch (err) {
