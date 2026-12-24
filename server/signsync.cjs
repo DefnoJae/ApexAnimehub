@@ -259,17 +259,22 @@ function parseNyaaRss(xml, episode) {
       item
         .match(/<nyaa:infoHash>([0-9a-f]{40})<\/nyaa:infoHash>/i)?.[1]
         ?.toLowerCase() || "";
-    const range = title.match(
-      /(?:[ _]-[ _]|\bEpisode\s+|\bE)(\d{1,3})(?:\s*[-~]\s*(\d{1,3}))?(?=[\s[._(]|$)/i,
+    const seasonEpisode = title.match(
+      /\bS(\d{1,2})[ ._-]*E(\d{1,3})(?:\s*[-~]\s*E?(\d{1,3}))?(?=[\s[._(-]|$)/i,
     );
+    const range =
+      seasonEpisode ||
+      title.match(
+        /(?:[ _]-[ _]|\bEpisode\s+|\bE)(\d{1,3})(?:\s*[-~]\s*(\d{1,3}))?(?=[\s[._(]|$)/i,
+      );
     if (!id || !hash || !title || seen.has(id)) continue;
-    if (
-      range &&
-      (range[2]
-        ? episode < Number(range[1]) || episode > Number(range[2])
-        : episode !== Number(range[1]))
-    )
-      continue;
+    if (range) {
+      const first = Number(seasonEpisode ? range[2] : range[1]);
+      const last = Number(
+        (seasonEpisode ? range[3] : range[2]) || first,
+      );
+      if (episode < first || episode > last) continue;
+    }
     seen.add(id);
     out.push({ id, title, hash });
   }
@@ -346,30 +351,43 @@ async function releaseFonts(torrent, signal) {
   }
   return fonts;
 }
-async function search(id, episode) {
-  const key = id + ":" + episode,
+async function search(id, episode, preferredTitle) {
+  const clientTitle =
+      typeof preferredTitle === "string"
+        ? preferredTitle.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200)
+        : "",
+    key = id + ":" + episode + ":" + clientTitle.toLowerCase(),
     saved = cache.get(key);
   if (saved && Date.now() - saved.at < 300000) return saved.value;
   if (pending.has(key)) return pending.get(key);
   const work = (async () => {
     const signal = AbortSignal.timeout(25000);
-    const mapping = await json(
-      "https://api.ani.zip/mappings?anilist_id=" + id,
-      signal,
-    );
-    if (Number(mapping.mappings?.anilist_id) !== id)
-      throw new Error("Anime identity could not be verified");
-    const info = mapping.episodes?.[String(episode)],
+    let mapping = null;
+    try {
+      const found = await json(
+        "https://api.ani.zip/mappings?anilist_id=" + id,
+        signal,
+      );
+      if (Number(found?.mappings?.anilist_id) !== id) {
+        if (!clientTitle) throw new Error("Anime identity could not be verified");
+      } else mapping = found;
+    } catch (err) {
+      if (signal.aborted) throw err;
+      if (!clientTitle) throw err;
+    }
+    const info = mapping?.episodes?.[String(episode)],
       eid = Number(info?.anidbEid),
       season = Number(info?.seasonNumber) || 1;
-    const title = String(
-      mapping.titles?.en ||
-        mapping.titles?.["x-jat"] ||
-        mapping.titles?.ja ||
-        "",
-    ).trim();
+    const title =
+      clientTitle ||
+      String(
+        mapping?.titles?.en ||
+          mapping?.titles?.["x-jat"] ||
+          mapping?.titles?.ja ||
+          "",
+      ).trim();
     const tracks = [];
-    let reached = false;
+    let reached = Boolean(mapping);
     if (Number.isSafeInteger(eid) && eid > 0) {
       for (const host of ["feed.animetosho.xyz", "feed.animetosho.org"]) {
         try {
@@ -504,7 +522,8 @@ async function handler(req, res) {
   }
   const u = new URL(req.url, "http://localhost"),
     id = Number(u.searchParams.get("id")),
-    episode = Number(u.searchParams.get("episode"));
+    episode = Number(u.searchParams.get("episode")),
+    title = u.searchParams.get("title") || "";
   if (
     !Number.isSafeInteger(id) ||
     id <= 0 ||
@@ -517,8 +536,9 @@ async function handler(req, res) {
     return;
   }
   try {
-    res.end(JSON.stringify(await search(id, episode)));
-  } catch {
+    res.end(JSON.stringify(await search(id, episode, title)));
+  } catch (err) {
+    console.error("SignSync search failed", id, episode, String(err));
     res.statusCode = 502;
     res.end(
       JSON.stringify({

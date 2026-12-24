@@ -50,6 +50,13 @@ export function StyledSigns({
       if (ready && width > 0 && height > 0)
         renderer?.resize(Math.round(width), Math.round(height));
     };
+    let readyTimer: number | undefined;
+    const fail = () => {
+      if (!active) return;
+      if (readyTimer !== undefined) window.clearTimeout(readyTimer);
+      clock.current.onFailure();
+    };
+    readyTimer = window.setTimeout(fail, 10000);
     void loadAssRenderer()
       .then(() => {
         if (!active || !window.SubtitlesOctopus) return;
@@ -64,16 +71,13 @@ export function StyledSigns({
           libassGlyphLimit: 8,
           onReady: () => {
             ready = true;
+            if (readyTimer !== undefined) window.clearTimeout(readyTimer);
             resize();
           },
-          onError: () => {
-            if (active) clock.current.onFailure();
-          },
+          onError: fail,
         });
       })
-      .catch(() => {
-        if (active) clock.current.onFailure();
-      });
+      .catch(fail);
     const observer =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(resize)
@@ -94,6 +98,7 @@ export function StyledSigns({
     resize();
     return () => {
       active = false;
+      if (readyTimer !== undefined) window.clearTimeout(readyTimer);
       clearInterval(timer);
       observer?.disconnect();
       styleObserver?.disconnect();

@@ -675,3 +675,121 @@ test("search without an episode mapping and no source title is friendly", async 
     global.fetch = before;
   }
 });
+
+test("a missing ani.zip episode mapping falls back to Nyaa using the anime title", async () => {
+  const before = global.fetch;
+  const title = "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life";
+  const hash = "b".repeat(40);
+  const xml =
+    '<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel>' +
+    "<item><title>[Doomdos] - " +
+    title +
+    ' - S01E12 [1080p]</title><guid>https://nyaa.si/view/999</guid><nyaa:infoHash>' +
+    hash +
+    "</nyaa:infoHash></item>" +
+    "<item><title>[Doomdos] - " +
+    title +
+    ' - S01E05 [2160p IQ WEB-DL]</title><guid>https://nyaa.si/view/2189584</guid><nyaa:infoHash>' +
+    hash +
+    "</nyaa:infoHash></item></channel></rss>";
+  const urls = [];
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    urls.push(u.href);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 207329, mal_id: 63431 },
+        episodes: {},
+        images: [],
+      });
+    if (u.hostname === "nyaa.si") return new Response(xml);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("nyaa_id") === "2189584")
+      return Response.json({
+        nyaa_id: 2189584,
+        info_hash: hash,
+        files: [
+          {
+            filename: "Show S01E05.mkv",
+            attachments: [
+              {
+                id: 3818183,
+                type: "subtitle",
+                info: { language_code: "eng", format: "SRT", name: "English" },
+                url: "https://storage.animetosho.net/attachments/1000d/4007.xz",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net")
+      return new Response(
+        "1\n00:00:13,140 --> 00:00:13,970\nLily?\n\n2\n00:00:14,060 --> 00:00:16,020\nI'm just practicing.\n",
+      );
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    let body = "";
+    await handler(
+      {
+        method: "GET",
+        url: "/api/signsync?id=207329&episode=5&title=" + encodeURIComponent(title),
+      },
+      { setHeader() {}, end(v) { body = v; } },
+    );
+    const data = JSON.parse(body);
+    assert.equal(data.tracks.length, 1);
+    assert.equal(data.tracks[0].id, "3818183");
+    assert.ok(data.tracks[0].cues.some((cue) => /Lily/.test(cue.text)));
+    assert.ok(
+      urls.every((url) => !url.includes("nyaa_id=999")),
+      "wrong episode releases must not be fetched",
+    );
+  } finally {
+    global.fetch = before;
+  }
+});
+
+test("a 404 from ani.zip still finds subtitles when the player provides the title", async () => {
+  const before = global.fetch;
+  const title = "Clannad";
+  const hash = "c".repeat(40);
+  const xml =
+    '<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel>' +
+    "<item><title>[Sub] " +
+    title +
+    ' - 03 [1080p]</title><guid>https://nyaa.si/view/321</guid><nyaa:infoHash>' +
+    hash +
+    "</nyaa:infoHash></item></channel></rss>";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip") return new Response("not found", { status: 404 });
+    if (u.hostname === "nyaa.si") return new Response(xml);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("nyaa_id") === "321")
+      return Response.json({
+        nyaa_id: 321,
+        info_hash: hash,
+        files: [
+          {
+            filename: "Clannad - 03.mkv",
+            attachments: [
+              {
+                id: 701,
+                type: "subtitle",
+                info: { language_code: "eng", format: "ASS", name: "English" },
+                url: "https://storage.animetosho.net/attachments/006/a.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net") return new Response(ass);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(50265, 3, title);
+    assert.equal(result.tracks.length, 1);
+    assert.equal(result.tracks[0].id, "701");
+  } finally {
+    global.fetch = before;
+  }
+});

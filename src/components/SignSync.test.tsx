@@ -515,3 +515,70 @@ test("the manual overlay stays open in fullscreen", async () => {
   }
 });
 
+test("SignSync forwards the anime title and retries a transient search failure once", async () => {
+  localStorage.clear();
+  jest.useFakeTimers();
+  const before = global.fetch;
+  const title = "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life";
+  const responses = [
+    { ok: false, status: 502, json: async () => ({ error: "Subtitle search is unavailable. Please try again later." }) },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        tracks: [
+          {
+            id: "3818183",
+            label: "English Signs",
+            cues: [{ start: 10, end: 15, text: "Street sign" }],
+          },
+        ],
+        message: "Timing is unverified.",
+      }),
+    },
+  ];
+  global.fetch = jest.fn(async () =>
+    responses.shift() || responses[responses.length - 1],
+  ) as unknown as typeof fetch;
+  const node = document.createElement("div");
+  document.body.append(node);
+  const root = createRoot(node);
+  function Player() {
+    const host = useRef<HTMLDivElement>(null);
+    return (
+      <div ref={host} className="apex-native-player">
+        <SignSync
+          animeId={207329}
+          episode={5}
+          language="sub"
+          title={title}
+          root={host}
+          position={() => 11}
+        />
+      </div>
+    );
+  }
+  try {
+    await act(async () => root.render(<Player />));
+    await act(async () =>
+      (node.querySelector(".signsync-trigger") as HTMLButtonElement).click(),
+    );
+    await act(async () =>
+      (node.querySelector(".signsync-find") as HTMLButtonElement).click(),
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe(
+      "/api/signsync?id=207329&episode=5&title=" + encodeURIComponent(title),
+    );
+    expect(node.querySelector(".signsync-captions")?.textContent).toBe(
+      "Street sign",
+    );
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    global.fetch = before;
+    jest.useRealTimers();
+    localStorage.clear();
+  }
+});
+

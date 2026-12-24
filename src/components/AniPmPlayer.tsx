@@ -467,6 +467,7 @@ export default function AniPmPlayer(props: PlayerProps) {
             animeId={id}
             episode={playingEntry.episode}
             language={playingEntry.lang}
+            title={props.title}
             root={dialog}
             position={() => clock.current}
             transport={{

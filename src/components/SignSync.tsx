@@ -39,6 +39,7 @@ export function SignSync({
   animeId,
   episode,
   language,
+  title = "",
   root,
   position,
   transport,
@@ -46,6 +47,7 @@ export function SignSync({
   animeId: number;
   episode: number;
   language: string;
+  title?: string;
   root: RefObject<HTMLDivElement>;
   position: () => number;
   transport?: Transport;
@@ -104,11 +106,32 @@ export function SignSync({
     request.current = abort;
     setBusy(true);
     setMessage("Searching this episode’s English Signs & Songs…");
+    const url =
+      `/api/signsync?id=${animeId}&episode=${episode}` +
+      (title ? `&title=${encodeURIComponent(title)}` : "");
+    // A single transient upstream failure used to leave the panel with an
+    // error until the user clicked "Find subtitles" a second time.
+    const fetchWithRetry = async (attempt = 0): Promise<Response> => {
+      try {
+        const response = await fetch(url, { signal: abort.signal });
+        if (
+          !response.ok &&
+          (response.status === 502 ||
+            response.status === 503 ||
+            response.status === 504) &&
+          attempt === 0 &&
+          !abort.signal.aborted
+        )
+          return fetchWithRetry(1);
+        return response;
+      } catch (error) {
+        if (attempt === 0 && !abort.signal.aborted)
+          return fetchWithRetry(1);
+        throw error;
+      }
+    };
     try {
-      const response = await fetch(
-        `/api/signsync?id=${animeId}&episode=${episode}`,
-        { signal: abort.signal },
-      );
+      const response = await fetchWithRetry();
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.error || "Subtitle search failed.");

@@ -76,3 +76,38 @@ test("styled signs retain ASS, follow seeks and delay, and dispose on removal", 
     jest.useRealTimers();
   }
 });
+
+test("a styled renderer that never becomes ready reports failure so plain captions can take over", async () => {
+  jest.useFakeTimers();
+  const onFailure = jest.fn();
+  window.SubtitlesOctopus = jest.fn().mockImplementation(() => ({
+    setCurrentTime: jest.fn(),
+    dispose: jest.fn(),
+    resize: jest.fn(),
+  }));
+  const node = document.createElement("div");
+  document.body.append(node);
+  const root = createRoot(node);
+  const host = { current: node } as React.RefObject<HTMLDivElement>;
+  try {
+    await act(async () =>
+      root.render(
+        <StyledSigns
+          ass="[Events]\nDialogue: styled"
+          fonts={[]}
+          root={host}
+          position={() => 0}
+          delay={0}
+          onFailure={onFailure}
+        />,
+      ),
+    );
+    act(() => jest.advanceTimersByTime(10000));
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  } finally {
+    delete window.SubtitlesOctopus;
+    act(() => root.unmount());
+    node.remove();
+    jest.useRealTimers();
+  }
+});

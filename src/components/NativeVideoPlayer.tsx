@@ -625,6 +625,7 @@ function EpisodePlayer(props: PlayerProps & {
             animeId={id}
             episode={episode}
             language={audio}
+            title={props.title}
             root={dialog}
             position={() => video.current?.currentTime || 0}
             transport={{
