@@ -215,6 +215,8 @@ function createServer() {
       return require("./artwork.cjs").handler(req, res);
     if (url.pathname === "/api/episode-metadata")
       return require("./episodes.cjs").handler(req, res);
+    if (url.pathname === "/api/character")
+      return require("./character.cjs").handler(req, res);
     const id = /(?:^|; )apex_session=([a-f0-9]{64})(?:;|$)/.exec(
       req.headers.cookie || "",
     )?.[1];

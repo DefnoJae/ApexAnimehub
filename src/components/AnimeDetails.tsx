@@ -23,6 +23,7 @@ import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
 import { PosterCaption } from "./PosterCaption";
 import { DetailEpisodes } from "./DetailEpisodes";
+import { CastPanel } from "./CastPanel";
 import { QuickList } from "./HomeDashboard";
 import { ListEntryEditor } from "./ListEntryEditor";
 import {
@@ -124,7 +125,7 @@ export function AnimeDetails({
   onWatchOrderChange?: (anime: DashboardAnime | null) => void;
   onStudio?: (id: number, name: string) => void;
 }) {
-  const [tab, setTab] = useState<"episodes" | "related" | "recommendations">(
+  const [tab, setTab] = useState<"episodes" | "related" | "recommendations" | "cast">(
     "episodes",
   );
   const [expanded, setExpanded] = useState(false);
@@ -420,6 +421,7 @@ export function AnimeDetails({
             ["episodes", "Episodes", total],
             ["related", "Related", related.length],
             ["recommendations", "More Like This", recommendations.length],
+            ["cast", "Cast", null],
           ] as const
         ).map(([value, label, count]) => (
           <button
@@ -470,7 +472,12 @@ export function AnimeDetails({
               />
             </div>
           )}
-          {tab !== "episodes" && (
+          {tab === "cast" && (
+            <section className="detail-cast-panel" role="tabpanel" id="detail-panel-cast" aria-labelledby="detail-tab-cast">
+              <CastPanel animeId={anime.id} malId={anime.idMal} />
+            </section>
+          )}
+          {tab !== "episodes" && tab !== "cast" && (
             <section
               className="detail-catalog-panel"
               role="tabpanel"

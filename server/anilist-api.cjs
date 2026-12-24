@@ -39,7 +39,7 @@ async function fetchAniListGraphql(accessToken, payload) {
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      Authorization: "Bearer " + (key || accessToken),
+      ...((key || accessToken) ? { Authorization: "Bearer " + (key || accessToken) } : {}),
     },
     body: JSON.stringify(key ? { operation: "graphql", accessToken, payload } : payload),
   });
@@ -55,7 +55,7 @@ async function fetchAniListGraphql(accessToken, payload) {
     return new Response(cached.body, { status: cached.status, headers: cached.headers });
 
   const execute = async () => {
-    if (!relayKey) return request();
+    if (!relayKey || !accessToken) return request();
 
     const started = Date.now();
     const relay = await request(relayKey).catch(() => null);

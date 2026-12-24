@@ -1121,3 +1121,22 @@
   background: rgba(110, 68, 160, 0.25);
   outline: 2px solid transparent;
 }
+
+.detail-cast-panel { padding: 24px; border-radius: 18px; background: linear-gradient(120deg, rgba(45,34,66,.72), rgba(28,29,39,.72)); border: 1px solid rgba(255,255,255,.08); }
+.cast-header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px; }
+.cast-header h2 { margin:0; font-size:22px; }
+.cast-language { display:flex; padding:4px; border:1px solid rgba(255,255,255,.12); border-radius:999px; background:rgba(16,14,22,.48); }
+.cast-language button { border:0; background:transparent; color:#c6bfce; font-weight:700; padding:7px 14px; border-radius:999px; cursor:pointer; }
+.cast-language button[aria-pressed="true"] { color:#fff; background:rgba(160,103,223,.45); }
+.cast-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:32px 18px; }
+.cast-card { min-width:0; text-align:center; }
+.cast-character-image { width:118px; height:118px; margin:0 auto 12px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.12); color:#d6cfdd; font-size:32px; }
+.cast-character-image img { width:100%; height:100%; object-fit:cover; }
+.cast-card h3 { margin:0; color:#f4f0f8; font-size:15px; line-height:1.25; }
+.cast-native-name,.cast-role { margin:4px 0 0; color:#b8b0c0; font-size:12px; }
+.cast-role { color:#9f98a8; }
+.cast-actors { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.cast-actor { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:5px 9px 5px 5px; border-radius:999px; background:rgba(255,255,255,.075); border:1px solid rgba(255,255,255,.13); color:#eeeaf2; font-size:12px; font-weight:700; }
+.cast-actor img,.cast-actor-fallback { width:22px; height:22px; border-radius:50%; object-fit:cover; background:rgba(255,255,255,.16); display:grid; place-items:center; color:#ddd; }
+.cast-empty-actor,.cast-status { color:#aaa2b5; font-size:12px; }
+@media (max-width:600px) { .detail-cast-panel { padding:18px 14px; } .cast-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 12px; } .cast-header { align-items:flex-start; flex-direction:column; } }
