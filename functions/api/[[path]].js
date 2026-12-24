@@ -1,4 +1,4 @@
-const WORKER = "https://apexanime-backup.seachat-defnojae.workers.dev";
+const WORKER = "https://anilist-browser-token.apexanime.pages.dev";
 
 export async function onRequest(context) {
   const req = context.request;

@@ -13,7 +13,6 @@ interface CharacterEntry {
   nativeName: string;
   kanji: string;
   image: string | null;
-  popularity: number;
   englishVAs: VoiceActor[];
   japaneseVAs: VoiceActor[];
 }
@@ -30,6 +29,7 @@ interface Props {
 export function CastPanel({ animeId }: Props) {
   const [data, setData] = useState<CharacterData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showEnglish, setShowEnglish] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,61 +62,58 @@ export function CastPanel({ animeId }: Props) {
     return <p role="status">No character data available.</p>;
   }
 
+  const characters = data.characters;
+
   return (
     <div className="cast-panel">
       <h3>Characters</h3>
-      {data.characters.map((c) => (
-        <section key={c.id} className="cast-card">
-          {c.image ? (
-            <img src={c.image} alt={c.name} width={60} height={80} loading="lazy" />
-          ) : null}
-          <div>
-            <h4>{c.name}</h4>
-            {c.nativeName ? <p>{c.nativeName}</p> : null}
-            {c.kanji ? <p>{c.kanji}</p> : null}
-          </div>
-          <div>
-            <h5>English Voice Actors</h5>
-            {c.englishVAs.length > 0 ? (
-              <ul>
-                {c.englishVAs.map((va, i) => (
-                  <li key={i}>
-                    {va.image ? (
-                      <img src={va.image} alt={va.name} width={32} height={40} loading="lazy" />
-                    ) : null}
-                    <span>
-                      {va.name}
-                      {va.role ? ` as ${va.role}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No English voice actors listed.</p>
-            )}
-          </div>
-          <div>
-            <h5>Japanese Voice Actors</h5>
-            {c.japaneseVAs.length > 0 ? (
-              <ul>
-                {c.japaneseVAs.map((va, i) => (
-                  <li key={i}>
-                    {va.image ? (
-                      <img src={va.image} alt={va.name} width={32} height={40} loading="lazy" />
-                    ) : null}
-                    <span>
-                      {va.name}
-                      {va.role ? ` as ${va.role}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No Japanese voice actors listed.</p>
-            )}
-          </div>
-        </section>
-      ))}
+      <div className="cast-toggle-group">
+        <button
+          className={`cast-toggle-btn ${showEnglish ? "active" : ""}`}
+          onClick={() => setShowEnglish(true)}
+        >
+          English
+        </button>
+        <button
+          className={`cast-toggle-btn ${!showEnglish ? "active" : ""}`}
+          onClick={() => setShowEnglish(false)}
+        >
+          Japanese
+        </button>
+      </div>
+
+      <div className="cast-grid">
+        {characters.map((c) => {
+          const vas = showEnglish ? c.englishVAs : c.japaneseVAs;
+          return (
+            <section key={c.id} className="cast-card">
+              {c.image ? (
+                <img src={c.image} alt={c.name} width={80} height={100} loading="lazy" />
+              ) : null}
+              <div>
+                <h4>{c.name}</h4>
+                {c.nativeName ? <p>{c.nativeName}</p> : null}
+                {c.kanji ? <p>{c.kanji}</p> : null}
+              </div>
+              <div className="cast-va-list">
+                {vas.length > 0 ? (
+                  vas.map((va, i) => (
+                    <div key={i} className="cast-va-item">
+                      {va.image ? (
+                        <img src={va.image} alt={va.name} width={48} height={64} loading="lazy" />
+                      ) : null}
+                      <span>{va.name}</span>
+                      {va.role ? <span> as {va.role}</span> : null}
+                    </div>
+                  ))
+                ) : (
+                  <p>No voice actors listed.</p>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
