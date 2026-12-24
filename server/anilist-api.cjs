@@ -39,7 +39,7 @@ async function fetchAniListGraphql(accessToken, payload) {
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      Authorization: "Bearer " + (key || accessToken),
+      ...(key || accessToken ? { Authorization: "Bearer " + (key || accessToken) } : {}),
     },
     body: JSON.stringify(key ? { operation: "graphql", accessToken, payload } : payload),
   });

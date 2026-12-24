@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0d10">
+  <title>Episode reminders prototype | ApexAnimehub</title>
+  <!-- PROTOTYPE ONLY: three reminder placements on the real calendar pattern. No production code, storage, or notification service is used. -->
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #0d0d10;
+      --surface: #15141a;
+      --surface-raised: #1c1725;
+      --surface-soft: #ffffff08;
+      --line: #ffffff14;
+      --text: #efedf5;
+      --muted: #a99eb6;
+      --subtle: #81788b;
+      --accent: #aa76ee;
+      --accent-bright: #c492ff;
+      --accent-soft: #a778ff26;
+      --blue: #85bdf5;
+      --gold: #f0c76d;
+      font-family: Nunito, "Trebuchet MS", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--page); }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 75% 42% at 50% -18%, #5b347b25, transparent 70%),
+        var(--page);
+      font-family: Nunito, "Trebuchet MS", Arial, sans-serif;
+      scrollbar-width: none;
+    }
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid #be91fa;
+      outline-offset: 3px;
+    }
+    .prototype-shell { min-height: 100vh; padding-bottom: 42px; }
+    .site-nav {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      min-height: 66px;
+      display: flex;
+      align-items: center;
+      gap: 30px;
+      padding: 0 clamp(18px, 4vw, 58px);
+      border-bottom: 1px solid #ffffff0d;
+      background: rgba(11, 10, 14, .88);
+      backdrop-filter: blur(18px);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      color: #fff;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: .045em;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 1px solid #c593ff70;
+      border-radius: 10px;
+      color: #e6d3ff;
+      background: linear-gradient(135deg, #9862d755, #30223e);
+      font-size: 17px;
+    }
+    .brand small { display: block; color: #aaa1b5; font-size: 9px; letter-spacing: .16em; line-height: 1; }
+    .site-links { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .site-links a {
+      padding: 9px 13px;
+      border-radius: 18px;
+      color: #aaa3b4;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .site-links a.active { color: #f1e8ff; background: #a778ff1b; }
+    .site-links a:hover { color: #fff; background: #ffffff0b; }
+    .nav-tools { display: flex; gap: 7px; }
+    .nav-tools button, .icon-button {
+      display: inline-grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: transparent;
+      color: #b6aebe;
+      cursor: pointer;
+    }
+    .nav-tools button:hover, .icon-button:hover { color: white; background: #ffffff0c; border-color: #ffffff18; }
+    svg { display: block; }
+
+    .anime-calendar {
+      width: min(1640px, 100%);
+      min-height: calc(100vh - 66px);
+      margin: 0 auto;
+      padding: 27px clamp(18px, 3.5vw, 54px) 90px;
+      color: var(--text);
+    }
+    .calendar-heading, .calendar-heading-actions, .calendar-controls,
+    .calendar-week-navigation, .calendar-month-heading, .calendar-month-navigation {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .calendar-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 19px; }
+    .calendar-heading h1 { margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.025em; }
+    .calendar-heading p { margin: 4px 0 0; color: var(--subtle); font-size: 12px; }
+    .calendar-heading-actions, .calendar-controls { flex-wrap: wrap; }
+    .calendar-controls { gap: 9px; }
+    .language-toggle {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: #ffffff06;
+    }
+    .language-toggle button {
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 18px;
+      background: transparent;
+      color: #aea4b8;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .language-toggle button[aria-pressed="true"] { color: #160e21; background: #aa76ee; }
+    .control-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 11px;
+      border: 1px solid #ffffff12;
+      border-radius: 14px;
+      background: transparent;
+      color: #c8bed2;
+      font-size: 11px;
+    }
+    .control-chip select, .control-chip input {
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #e8e2f1;
+      font-size: 11px;
+    }
+    .control-chip select option { color: #eee; background: #19171d; }
+    .search-chip { width: 184px; }
+    .search-chip input { width: 100%; }
+    .calendar-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: #b6aebe;
+      background: transparent;
+      cursor: pointer;
+    }
+    .calendar-icon:hover { color: white; background: #ffffff0c; border-color: #ffffff18; }
+    .week-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 11px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .week-strip .range { min-width: 190px; text-align: center; }
+    .today-button {
+      margin-left: 8px;
+      padding: 6px 12px;
+      border: 1px solid #ffffff18;
+      border-radius: 10px;
+      color: #c9bdd8;
+      background: #ffffff05;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .day-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 17px; }
+    .day-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 6px 13px;
+      border: 1px solid transparent;
+      border-radius: 22px;
+      color: #a79db3;
+      background: transparent;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .day-tab:hover { color: #e3d4f8; background: #ffffff08; }
+    .day-tab[aria-selected="true"] { color: #f4ecff; background: #ffffff0c; border-color: #ffffff10; }
+    .day-tab small { font-size: 10px; opacity: .7; }
+    .day-tab .today-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+    .calendar-selected-date { margin: 0 0 17px; color: #8f869b; font-size: 12px; }
+    .release-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 26px 17px; }
+    .release-card { min-width: 0; color: inherit; }
+    .release-art {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border: 1px solid #ffffff10;
+      border-radius: 10px;
+      background: #211c2b;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .release-card:hover .release-art, .release-card:focus-within .release-art { border-color: #c492ffb0; box-shadow: 0 0 14px #a86ce528; }
+    .art-scene { position: absolute; inset: 0; overflow: hidden; }
+    .art-scene::before, .art-scene::after { content: ""; position: absolute; border-radius: 50%; filter: blur(1px); }
+    .art-onepiece { background: linear-gradient(135deg,#10293e,#187199 46%,#101722); }
+    .art-onepiece::before { width: 58%; height: 140%; left: 18%; top: -50%; background: #e4a95755; transform: rotate(20deg); }
+    .art-spy { background: linear-gradient(125deg,#512c3e,#b66154 52%,#28233a); }
+    .art-spy::before { width: 30%; height: 145%; left: 20%; top: -20%; background: #f0c6a755; transform: rotate(32deg); }
+    .art-frieren { background: linear-gradient(135deg,#163d51,#68a6b0 52%,#25344c); }
+    .art-frieren::before { width: 50%; height: 60%; right: 3%; top: 5%; background: #d6edf055; }
+    .art-apothecary { background: linear-gradient(130deg,#453047,#ba7067 50%,#3b2b45); }
+    .art-apothecary::before { width: 36%; height: 145%; right: 25%; top: -18%; background: #c4a26c55; transform: rotate(-24deg); }
+    .art-sakamoto { background: linear-gradient(120deg,#263742,#718078 48%,#342b29); }
+    .art-sakamoto::before { width: 46%; height: 95%; right: 8%; top: 0; background: #e7d8bd33; }
+    .art-text { position: absolute; left: 12px; bottom: 9px; color: #fff; font-size: clamp(14px,1.5vw,22px); font-weight: 900; line-height: 1; letter-spacing: .09em; text-shadow: 0 2px 8px #000c; }
+    .art-subtitle { position: absolute; left: 13px; bottom: 4px; transform: translateY(11px); color: #ffffffaa; font-size: 7px; letter-spacing: .28em; }
+    .language-badge, .countdown-badge {
+      position: absolute;
+      top: 7px;
+      display: inline-flex;
+      align-items: center;
+      min-height: 22px;
+      padding: 3px 7px;
+      border-radius: 9px;
+      background: #09080bd9;
+      color: #ddd6e7;
+      backdrop-filter: blur(8px);
+      font-size: 9px;
+    }
+    .language-badge { left: 7px; color: #d8c3f5; letter-spacing: .06em; background: #21172bc9; }
+    .status-cluster { position: absolute; top: 7px; right: 7px; display: flex; align-items: center; gap: 3px; }
+    .countdown-badge { position: static; color: #fff; background: #13101ac9; }
+    .countdown-badge.aired { color: #d7d0df; background: #09080bd9; }
+    .reminder-icon {
+      position: relative;
+      z-index: 3;
+      display: inline-grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      padding: 0;
+      border: 1px solid #ffffff25;
+      border-radius: 50%;
+      color: #eee8f5;
+      background: rgba(22,16,30,.93);
+      box-shadow: 0 5px 15px #0006;
+      opacity: 0;
+      transform: translateY(2px) scale(.96);
+      pointer-events: none;
+      cursor: pointer;
+      transition: opacity .16s ease, transform .16s ease, border-color .16s ease, background .16s ease;
+    }
+    .reminder-icon svg { width: 17px; height: 17px; }
+    .reminder-icon.is-on { opacity: 1; color: #f0d7ff; border-color: #bd8bf0a0; background: #543472e8; }
+    .release-card:hover .reminder-icon, .release-card:focus-within .reminder-icon,
+    .reminder-icon:focus-visible, .popover-release:hover .reminder-icon, .popover-release:focus-within .reminder-icon {
+      opacity: 1; transform: none; pointer-events: auto;
+    }
+    .reminder-icon:hover { color: white; border-color: #d5b3ff; background: #764ca0; }
+    body[data-variant="a"] .status-cluster { position: relative; flex-direction: column; align-items: flex-end; gap: 0; }
+    body[data-variant="a"] .status-cluster .reminder-icon { position: absolute; top: calc(100% + 4px); right: 0; width: 28px; height: 28px; border-radius: 9px; }
+    body[data-variant="b"] .status-cluster .reminder-icon,
+    body[data-variant="c"] .status-cluster .reminder-icon { display: none; }
+    body[data-variant="c"] .poster-corner-action { position: absolute; top: auto; right: 8px; bottom: 8px; }
+    body[data-variant="a"] .poster-corner-action, body[data-variant="b"] .poster-corner-action { display: none; }
+    .details-reminder { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; min-height: 34px; margin-top: 6px; padding: 0; border: 1px solid #ffffff18; border-radius: 10px; color: #c7b1dd; background: #ffffff07; cursor: pointer; }
+    body[data-variant="b"] .release-card:hover .details-reminder,
+    body[data-variant="b"] .release-card:focus-within .details-reminder { display: inline-flex; }
+    .details-reminder:hover, .details-reminder.is-on { border-color: #bd8bf077; color: #f0d7ff; background: #54347250; }
+    .release-title { display: block; width: 100%; margin: 8px 0 3px; overflow: hidden; color: #f2eef6; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .release-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #9a8fa8; font-size: 12px; }
+    .release-meta time { white-space: nowrap; }
+    .release-meta .release-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .release-note { display: block; margin-top: 4px; color: #d1af76; font-size: 10px; }
+    .month-backdrop { position: fixed; inset: 0; z-index: 810; display: grid; place-items: center; padding: 18px; background: #06050bd9; backdrop-filter: blur(15px); }
+    .month-backdrop[hidden] { display: none; }
+    .month-modal { position: relative; width: min(1300px,100%); max-height: 95svh; overflow: auto; padding: 20px 22px; border: 1px solid #ffffff19; border-radius: 22px; background: #101014; box-shadow: 0 22px 90px #0009; color: #ece8f2; }
+    .month-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .month-navigation { display: flex; align-items: center; gap: 10px; }
+    .month-navigation h2 { min-width: 155px; margin: 0; text-align: center; font-size: 19px; font-weight: 800; }
+    .month-weekdays, .month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); min-width: 850px; gap: 7px; }
+    .month-weekdays { margin-bottom: 9px; color: #a59aaf; font-size: 12px; text-align: center; }
+    .month-scroll { overflow-x: auto; }
+    .month-cell { position: relative; min-width: 0; min-height: 125px; overflow: hidden; padding: 8px; border: 1px solid #ffffff10; border-radius: 9px; color: #ded6e9; background: #19171d; text-align: left; cursor: pointer; }
+    .month-cell:hover, .month-cell.selected { border-color: #b580edb0; box-shadow: inset 0 0 0 1px #b580ed22; }
+    .month-cell.outside { opacity: .42; }
+    .month-cell.today .month-date strong { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; color: #1b1029; background: #bf99f5; }
+    .month-art { position: absolute; inset: 0; opacity: .2; pointer-events: none; }
+    .month-date, .month-release-list { position: relative; z-index: 1; }
+    .month-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-bottom: 15px; }
+    .month-date { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; font-size: 13px; }
+    .month-date small { color: #c5bacf; font-size: 10px; }
+    .month-release-list { position: relative; display: flex; flex-direction: column; gap: 4px; }
+    .month-release-list span { display: flex; align-items: center; gap: 5px; min-width: 0; color: #d6ccdf; font-size: 10px; }
+    .month-release-list i, .release-dot { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: #85bdf5; }
+    .month-release-list i.dub, .release-dot.dub { background: #be91ed; }
+    .month-release-list em { overflow: hidden; color: #dfd7e7; font-size: 10px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+    .date-popover { position: fixed; z-index: 900; width: min(360px,calc(100vw - 24px)); max-height: min(420px,calc(100vh - 32px)); overflow: auto; padding: 11px; border: 1px solid #af80df55; border-radius: 15px; background: #1c1725f7; box-shadow: 0 14px 48px #000a; }
+    .date-popover[hidden] { display: none; }
+    .date-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 5px; margin-bottom: 5px; font-size: 12px; }
+    .popover-release { position: relative; display: grid; grid-template-columns: 6px minmax(0,1fr) auto; align-items: center; gap: 7px; min-height: 46px; padding: 6px 34px 6px 5px; border-radius: 8px; }
+    .popover-release:hover, .popover-release:focus-within { background: #ffffff08; }
+    .popover-release-copy { min-width: 0; }
+    .popover-release-title { display: block; margin-bottom: 2px; overflow: hidden; color: #e7dfee; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .popover-release-sub { color: #a99bb9; font-size: 11px; }
+    .popover-release time { color: #a99bb9; font-size: 11px; white-space: nowrap; }
+    .popover-release-actions { position: absolute; right: 4px; top: 50%; width: 28px; height: 28px; transform: translateY(-50%); }
+    .month-reminder { width: 28px; height: 28px; border-radius: 8px; }
+    .month-reminder svg { width: 14px; height: 14px; }
+
+    .episode-alert-backdrop { position: fixed; inset: 0; z-index: 650; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px 4vh; pointer-events: none; }
+    .episode-alert-backdrop[hidden] { display: none; }
+    .rating-prompt-drawer { position: relative; pointer-events: auto; box-sizing: border-box; width: min(92vw,376px); min-height: 150px; padding: 18px 20px; border: 1px solid #ffffff18; border-radius: 28px; background: radial-gradient(ellipse 80% 38% at 50% 0%, #a778ff26, transparent 76%), rgba(28,28,30,.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 10px 30px rgba(0,0,0,.5); color: #f5f2fa; }
+    .rating-prompt-layout { display: grid; grid-template-columns: 68px minmax(0,1fr); gap: 14px; align-items: center; min-height: 110px; }
+    .rating-prompt-poster { display: grid; place-items: center; width: 68px; height: 68px; overflow: hidden; border-radius: 14px; color: #fff; background: linear-gradient(135deg,#34556a,#d08f65 53%,#282239); font-size: 12px; font-weight: 900; text-align: center; text-shadow: 0 2px 8px #0008; }
+    .rating-prompt-poster.frieren { background: linear-gradient(135deg,#163d51,#68a6b0 52%,#25344c); }
+    .rating-prompt-poster.spy { background: linear-gradient(125deg,#512c3e,#b66154 52%,#28233a); }
+    .rating-prompt-content { min-width: 0; padding-right: 28px; }
+    .rating-prompt-close-wrap { position: absolute; top: 10px; right: 10px; z-index: 3; }
+    .rating-prompt-close { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; color: #aaa2b5; background: transparent; cursor: pointer; }
+    .rating-prompt-close:hover { color: #fff; background: #ffffff12; }
+    .rating-prompt-heading { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; color: #a99fb1; font-size: 12px; font-weight: 600; }
+    .rating-prompt-title { display: block; margin: 0 0 4px; overflow: hidden; color: #fff; font-size: 18px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+    .episode-alert-copy { margin: 0 0 10px; color: #bbb1c7; font-size: 11px; }
+    .details-alert { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid #fff; border-radius: 11px; color: #17131d; background: #f6f3fa; font-size: 11px; font-weight: 900; cursor: pointer; }
+    .details-alert svg { width: 16px; height: 16px; flex: 0 0 auto; color: #17131d; }
+    .details-alert:hover { background: #e7e0ee; }
+    .prototype-switcher { position: fixed; z-index: 1100; bottom: 10px; left: 50%; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); transform: translateX(-50%); padding: 7px 9px; border: 1px solid #ffffff22; border-radius: 999px; color: #eee8f5; background: rgba(15,13,20,.96); box-shadow: 0 8px 28px #0009; font-size: 10px; }
+    .prototype-switcher .prototype-tag { color: #bb9de1; font-size: 8px; font-weight: 900; letter-spacing: .12em; }
+    .prototype-switcher button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; padding: 0 8px; border: 1px solid #ffffff14; border-radius: 999px; color: #e8e1ef; background: #ffffff08; cursor: pointer; }
+    .prototype-switcher button:hover, .prototype-switcher button[aria-current="true"] { color: #fff; border-color: #b48af066; background: #a778ff2a; }
+    .prototype-switcher .switcher-name { max-width: 180px; overflow: hidden; color: #c7bdd0; text-overflow: ellipsis; white-space: nowrap; }
+    .prototype-replay { gap: 6px; }
+    .prototype-switcher button.prototype-replay { padding: 0 11px; color: #d7c3ee; }
+    body.has-episode-alert .prototype-switcher { opacity: 0; pointer-events: none; transform: translate(-50%, 12px); }
+    @media (max-width: 1100px) { .release-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+    @media (max-width: 760px) {
+      .site-nav { min-height: 58px; gap: 8px; padding-inline: 12px; }
+      .site-links { gap: 0; }
+      .site-links a { padding: 8px; font-size: 11px; }
+      .site-links a:nth-child(1), .site-links a:nth-child(3) { display: none; }
+      .nav-tools { display: none; }
+      .anime-calendar { padding: 20px 14px 82px; }
+      .calendar-heading { align-items: flex-start; }
+      .calendar-heading-actions { width: 100%; }
+      .calendar-controls { width: 100%; }
+      .search-chip { flex: 1 1 145px; }
+      .release-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 12px; }
+      .release-title { font-size: 11px; }
+      .release-meta { align-items: flex-start; font-size: 10px; }
+      .status-cluster { top: 5px; right: 5px; }
+      .countdown-badge { min-height: 20px; padding: 3px 6px; font-size: 8px; }
+      .month-backdrop { padding: 6px; }
+      .month-modal { max-height: 95svh; padding: 15px 10px; border-radius: 15px; }
+      .month-scroll { padding-bottom: 6px; }
+      .month-popover { width: min(360px,calc(100vw - 24px)); }
+      .episode-alert-backdrop { padding-bottom: 4vh; }
+      .rating-prompt-drawer { width: min(94vw,376px); padding: 16px; }
+      .prototype-switcher { gap: 5px; padding: 6px; }
+      .prototype-switcher .prototype-tag { display: none; }
+      .prototype-switcher .switcher-name { max-width: 125px; }
+    }
+    @media (hover: none) {
+      .reminder-icon { width: 44px; height: 44px; opacity: 1; transform: none; pointer-events: auto; }
+      body[data-variant="a"] .status-cluster .reminder-icon { width: 44px; height: 44px; }
+      .month-reminder { width: 30px; height: 30px; }
+      body[data-variant="b"] .release-card .details-reminder { display: inline-flex; min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body data-variant="a">
+  <div class="prototype-shell">
+    <header class="site-nav">
+      <a class="brand" href="#" aria-label="ApexAnimehub home">
+        <span class="brand-mark">A</span>
+        <span>APEX<small>ANIMEHUB</small></span>
+      </a>
+      <nav class="site-links" aria-label="Main navigation">
+        <a href="#">Home</a>
+        <a class="active" href="#">Anime Calendar</a>
+        <a href="#">My List</a>
+        <a href="#">Discover anime</a>
+      </nav>
+      <div class="nav-tools" aria-label="Account tools">
+        <button type="button" aria-label="Search"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4 4"/></svg></button>
+        <button type="button" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>
+        <button type="button" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1 1.8-1.4-.5a8 8 0 0 1-1.5.9l-.2 1.5h-2.1l-.3-1.5a8 8 0 0 1-1.5-.9l-1.4.5-1-1.8 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1-1.8 1.4.5a8 8 0 0 1 1.5-.9l.3-1.5h2.1l.2 1.5a8 8 0 0 1 1.5.9l1.4-.5 1 1.8-1.1.9a7 7 0 0 1 0 1.7Z" transform="translate(-1 -1)"/></svg></button>
+      </div>
+    </header>
+
+    <main class="anime-calendar">
+      <header class="calendar-heading">
+        <div><h1>Schedule</h1><p>Browse upcoming sub and dub episodes</p></div>
+        <div class="calendar-heading-actions">
+          <div class="calendar-controls">
+            <div class="language-toggle" role="group" aria-label="Schedule language">
+              <button type="button" aria-pressed="true">All</button><button type="button" aria-pressed="false">Sub</button><button type="button" aria-pressed="false">Dub</button>
+            </div>
+            <button type="button" class="calendar-icon" aria-label="Schedule filters" title="Filter schedule"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M7 12h10m-7 5h4"/><circle cx="8" cy="7" r="1.7" fill="#0d0d10"/><circle cx="15" cy="12" r="1.7" fill="#0d0d10"/></svg></button>
+            <label class="control-chip"><span>Time:</span><select aria-label="Sort schedule"><option>earliest</option><option>latest</option></select></label>
+            <label class="control-chip search-chip"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4 4"/></svg><input aria-label="Search schedule" placeholder="Search schedule"></label>
+            <button type="button" class="calendar-icon" id="open-month" aria-label="Open monthly calendar" title="Monthly calendar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></button>
+            <button type="button" class="calendar-icon" aria-label="Refresh schedule" title="Refresh"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></svg></button>
+          </div>
+        </div>
+      </header>
+
+      <div class="week-strip">
+        <button class="calendar-icon" aria-label="Previous week"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button>
+        <span class="range">Dec 20 - Dec 26, 2026</span>
+        <button class="calendar-icon" aria-label="Next week"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
+        <button type="button" class="today-button">Today</button>
+      </div>
+      <div class="day-tabs" role="tablist" aria-label="Days of the week">
+        <button class="day-tab" type="button" role="tab" aria-selected="true" data-weekday="20">Sunday <small>2</small><span class="today-dot" aria-label="Today"></span></button>
+        <button class="day-tab" type="button" role="tab" aria-selected="false" data-weekday="21">Monday <small>1</small></button>
+        <button class="day-tab" type="button" role="tab" aria-selected="false" data-weekday="22">Tuesday <small>1</small></button>
+        <button class="day-tab" type="button" role="tab" aria-selected="false" data-weekday="23">Wednesday <small>1</small></button>
+        <button class="day-tab" type="button" role="tab" aria-selected="false" data-weekday="24">Thursday <small>1</small></button>
+        <button class="day-tab" type="button" role="tab" aria-selected="false" data-weekday="25">Friday <small>0</small></button>
+        <button class="day-tab" type="button" role="tab" aria-selected="false" data-weekday="26">Saturday <small>0</small></button>
+      </div>
+      <p class="calendar-selected-date" id="selected-date">Sunday, December 20</p>
+      <div class="release-grid" id="week-releases" aria-label="Scheduled releases"></div>
+    </main>
+  </div>
+
+  <div class="month-backdrop" id="month-backdrop" hidden>
+    <section class="month-modal" role="dialog" aria-modal="true" aria-labelledby="month-title">
+      <header class="month-modal-head">
+        <div class="month-navigation">
+          <button type="button" class="calendar-icon" aria-label="Previous month"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button>
+          <h2 id="month-title">December 2026</h2>
+          <button type="button" class="calendar-icon" aria-label="Next month"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button type="button" class="today-button">This month</button>
+          <button type="button" class="calendar-icon" aria-label="Show only final episodes" title="Final episodes"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 2.5 5.2 5.8.8-4.2 4.1 1 5.8-5.1-2.7-5.1 2.7 1-5.8-4.2-4.1 5.8-.8L12 3Z"/></svg></button>
+        </div>
+        <button type="button" class="calendar-icon" id="close-month" aria-label="Close monthly calendar"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
+      </header>
+      <div class="month-controls">
+        <div class="language-toggle" role="group" aria-label="Monthly schedule language"><button aria-pressed="true" type="button">All</button><button aria-pressed="false" type="button">Sub</button><button aria-pressed="false" type="button">Dub</button></div>
+        <span class="control-chip">Discover · TV</span>
+        <span class="control-chip">Time: earliest</span>
+      </div>
+      <div class="month-scroll">
+        <div class="month-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="month-grid" id="month-grid" aria-label="December 2026"></div>
+      </div>
+    </section>
+  </div>
+  <div class="date-popover" id="date-popover" role="region" aria-label="Releases for selected date" hidden></div>
+
+  <aside class="episode-alert-backdrop" id="episode-alerts" aria-live="polite" aria-label="Episode notifications"></aside>
+
+  <div class="prototype-switcher" aria-label="Prototype controls">
+    <span class="prototype-tag">PROTOTYPE</span>
+    <button type="button" data-action="previous-variant" aria-label="Previous placement">‹</button>
+    <button type="button" data-action="choose-variant" data-variant="a" aria-label="Variant A: below airing status" aria-current="true">A</button>
+    <button type="button" data-action="choose-variant" data-variant="b" aria-label="Variant B: below episode details" aria-current="false">B</button>
+    <button type="button" data-action="choose-variant" data-variant="c" aria-label="Variant C: floating on artwork" aria-current="false">C</button>
+    <span class="switcher-name" id="variant-name">Below airing status</span>
+    <button type="button" data-action="next-variant" aria-label="Next placement">›</button>
+    <button type="button" class="prototype-replay" data-action="replay-alerts">Replay alerts</button>
+  </div>
+
+  <script>
+    // PROTOTYPE QUESTION: which reminder placement feels clearest in Week and Month views, and does a due-alert queue feel right on a site visit?
+    // State model is deliberately pure/in-memory. It can be discarded after design review.
+    const ReminderModel = (() => {
+      const initialReminderIds = ["one-piece-1156", "spy-family-10"];
+      const dueAlertIds = ["one-piece-1156", "spy-family-10"];
+      function initialState() {
+        return {
+          reminderIds: [...initialReminderIds],
+          dueAlerts: [...dueAlertIds],
+          dismissedIds: [],
+        };
+      }
+      function toggleReminder(state, id) {
+        const isOn = state.reminderIds.includes(id);
+        return {
+          ...state,
+          reminderIds: isOn
+            ? state.reminderIds.filter((reminderId) => reminderId !== id)
+            : [...state.reminderIds, id],
+        };
+      }
+      function dismissNext(state) {
+        if (!state.dueAlerts.length) return state;
+        const [current, ...remaining] = state.dueAlerts;
+        return {
+          ...state,
+          dueAlerts: remaining,
+          reminderIds: state.reminderIds.filter((id) => id !== current),
+          dismissedIds: [...state.dismissedIds, current],
+        };
+      }
+      function replay(state) {
+        return {
+          ...state,
+          reminderIds: [...initialReminderIds],
+          dueAlerts: [...dueAlertIds],
+          dismissedIds: [],
+        };
+      }
+      return { initialState, toggleReminder, dismissNext, replay };
+    })();
+
+    const releases = [
+      { id: "one-piece-1156", day: 20, anime: "One Piece", initials: "ONE PIECE", art: "onepiece", episode: 1156, time: "9:15 AM", status: "Aired", language: "sub" },
+      { id: "spy-family-10", day: 20, anime: "SPY x FAMILY Season 3", initials: "SPY × FAMILY", art: "spy", episode: 10, time: "11:00 AM", status: "Aired", language: "dub" },
+      { id: "frieren-21", day: 21, anime: "Frieren: Beyond Journey's End", initials: "FRIEREN", art: "frieren", episode: 21, time: "2:10 PM", status: "in 2h", language: "sub" },
+      { id: "apothecary-16", day: 22, anime: "The Apothecary Diaries", initials: "THE APOTHECARY DIARIES", art: "apothecary", episode: 16, time: "4:30 PM", status: "in 4h", language: "sub" },
+      { id: "sakamoto-03", day: 23, anime: "SAKAMOTO DAYS", initials: "SAKAMOTO DAYS", art: "sakamoto", episode: 3, time: "7:45 PM", status: "in 1d", language: "dub" },
+      { id: "jjk-11", day: 24, anime: "Jujutsu Kaisen", initials: "JUJUTSU KAISEN", art: "frieren", episode: 11, time: "8:20 PM", status: "in 2d", language: "sub" },
+    ];
+    const variants = [
+      { id: "a", name: "Below airing status" },
+      { id: "b", name: "Below episode details" },
+      { id: "c", name: "Floating on artwork" },
+    ];
+    let variant = new URLSearchParams(location.search).get("variant") || "a";
+    if (!variants.some((item) => item.id === variant)) variant = "a";
+    let state = ReminderModel.initialState();
+    let selectedDay = 20;
+    let monthPopoverDay = null;
+    const bellIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>`;
+    const xIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>`;
+    const playIcon = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z" fill="currentColor" stroke="none"/></svg>`;
+    const infoIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7h.01"/></svg>`;
+    const $ = (selector) => document.querySelector(selector);
+
+    function setVariant(next) {
+      variant = next;
+      document.body.dataset.variant = variant;
+      const url = new URL(location.href);
+      url.searchParams.set("variant", variant);
+      history.replaceState(null, "", url);
+      renderVariantControls();
+      renderWeek();
+      if (monthPopoverDay != null) renderMonthPopover(monthPopoverDay);
+    }
+
+    function reminderButton(release, extraClass = "") {
+      const on = state.reminderIds.includes(release.id);
+      return `<button type="button" class="reminder-icon ${on ? "is-on" : ""} ${extraClass}" data-reminder="${release.id}" aria-pressed="${on}" aria-label="${on ? "Turn off" : "Set"} reminder for ${release.anime} episode ${release.episode}" title="${on ? "Reminder on" : "Set reminder"}">${bellIcon}</button>`;
+    }
+
+    function renderWeek() {
+      const list = releases.filter((release) => release.day === selectedDay);
+      $("#week-releases").innerHTML = list.map((release) => `
+        <article class="release-card" tabindex="0" data-release-card="${release.id}">
+          <div class="release-art">
+            <div class="art-scene art-${release.art}" aria-hidden="true"></div>
+            <span class="language-badge">${release.language.toUpperCase()}</span>
+            <div class="status-cluster">
+              <span class="countdown-badge ${release.status === "Aired" ? "aired" : ""}">${release.status}</span>
+              ${reminderButton(release, "status-reminder")}
+            </div>
+            ${reminderButton(release, "poster-corner-action")}
+            <span class="art-text">${release.initials}</span>
+            <span class="art-subtitle">${release.anime.toUpperCase()}</span>
+          </div>
+          <strong class="release-title" title="${release.anime}">${release.anime}</strong>
+          <div class="release-meta">
+            <span class="release-line"><time>${release.time}</time> · Episode ${release.episode}</span>
+          </div>
+          ${reminderButton(release, "details-reminder")}
+        </article>
+      `).join("");
+      $("#selected-date").textContent = selectedDay === 20
+        ? "Sunday, December 20"
+        : new Date(2026, 11, selectedDay).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    }
+
+    function monthCell(date, index) {
+      const dayNumber = date.getDate();
+      const inMonth = date.getMonth() === 11;
+      const dayReleases = releases.filter((release) => release.day === dayNumber && inMonth);
+      const art = dayReleases[0];
+      return `<button type="button" class="month-cell ${inMonth ? "" : "outside"} ${dayNumber === 20 && inMonth ? "today" : ""} ${monthPopoverDay === dayNumber && inMonth ? "selected" : ""}" data-month-day="${dayNumber}" aria-label="${date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}, ${dayReleases.length} releases" ${inMonth ? "" : "disabled"}>
+        ${art ? `<span class="month-art art-${art.art}" aria-hidden="true"></span>` : ""}
+        <span class="month-date"><strong>${dayNumber}</strong><small>${dayReleases.length || ""}</small></span>
+        <span class="month-release-list">${dayReleases.slice(0,3).map((release) => `<span><i class="${release.language}"></i><em>${release.anime}</em></span>`).join("")}${dayReleases.length > 3 ? `<em>+${dayReleases.length - 3} more</em>` : ""}</span>
+      </button>`;
+    }
+
+    function renderMonthGrid() {
+      const first = new Date(2026, 11, 1);
+      const start = new Date(first);
+      start.setDate(first.getDate() - first.getDay());
+      const cells = Array.from({ length: 35 }, (_, index) => {
+        const date = new Date(start);
+        date.setDate(start.getDate() + index);
+        return monthCell(date, index);
+      });
+      $("#month-grid").innerHTML = cells.join("");
+    }
+
+    function renderMonthPopover(day) {
+      monthPopoverDay = day;
+      renderMonthGrid();
+      const popover = $("#date-popover");
+      const list = releases.filter((release) => release.day === day);
+      const date = new Date(2026, 11, day);
+      const cell = document.querySelector(`[data-month-day="${day}"]`);
+      if (!cell) { popover.hidden = true; return; }
+      const box = cell.getBoundingClientRect();
+      const width = Math.min(360, window.innerWidth - 24);
+      const left = box.right + width + 12 < window.innerWidth ? box.right + 8 : box.left - width - 8;
+      const top = Math.max(12, Math.min(box.top, window.innerHeight - 300));
+      popover.style.left = `${Math.max(12, Math.min(left, window.innerWidth - width - 12))}px`;
+      popover.style.top = `${top}px`;
+      popover.style.maxHeight = `${window.innerHeight - top - 16}px`;
+      popover.innerHTML = `<div class="date-popover-head"><strong>${date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</strong><button class="calendar-icon" type="button" data-action="close-popover" aria-label="Close date releases">${xIcon}</button></div>
+        ${list.length ? list.map((release) => `<article class="popover-release" data-popover-release="${release.id}">
+          <i class="release-dot ${release.language}"></i>
+          <div class="popover-release-copy"><strong class="popover-release-title">${release.anime}</strong><small class="popover-release-sub">${release.language.toUpperCase()} · Episode ${release.episode}</small></div>
+          <time>${release.time}</time>
+          <div class="popover-release-actions">${reminderButton(release, "month-reminder")}</div>
+        </article>`).join("") : `<p>No scheduled releases for this date.</p>`}`;
+      popover.hidden = false;
+    }
+
+    function renderAlert() {
+      const backdrop = $("#episode-alerts");
+      document.body.classList.toggle("has-episode-alert", state.dueAlerts.length > 0);
+      if (!state.dueAlerts.length) {
+        backdrop.hidden = true;
+        backdrop.innerHTML = "";
+        return;
+      }
+      const id = state.dueAlerts[0];
+      const release = releases.find((item) => item.id === id);
+      const index = state.dismissedIds.length + 1;
+      backdrop.hidden = false;
+      backdrop.innerHTML = `<div class="rating-prompt-drawer" role="region" aria-label="Episode alert ${index} of ${index + state.dueAlerts.length - 1}">
+        <div class="rating-prompt-close-wrap"><button class="rating-prompt-close" type="button" data-action="dismiss-alert" aria-label="Close episode notification" title="Close">${xIcon}</button></div>
+        <div class="rating-prompt-layout">
+          <div class="rating-prompt-poster ${release.art}" aria-hidden="true">${release.initials}</div>
+          <div class="rating-prompt-content">
+            <h2 class="rating-prompt-heading">New episode is out</h2>
+            <strong class="rating-prompt-title">${release.anime}</strong>
+            <p class="episode-alert-copy">Episode ${release.episode}</p>
+            <button class="details-alert" type="button" data-action="open-alert" data-release-id="${release.id}">${infoIcon} Details</button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function renderVariantControls() {
+      const current = variants.findIndex((item) => item.id === variant);
+      $("#variant-name").textContent = variants[current].name;
+      document.querySelectorAll('[data-action="choose-variant"]').forEach((button) => {
+        button.setAttribute("aria-current", String(button.dataset.variant === variant));
+      });
+    }
+
+    function renderState() {
+      renderWeek();
+      if (monthPopoverDay != null && !$("#month-backdrop").hidden) renderMonthPopover(monthPopoverDay);
+      renderAlert();
+      renderVariantControls();
+    }
+
+    function advanceVariant(direction) {
+      const index = variants.findIndex((item) => item.id === variant);
+      const next = (index + direction + variants.length) % variants.length;
+      variant = variants[next].id;
+      document.body.dataset.variant = variant;
+      const url = new URL(location.href);
+      url.searchParams.set("variant", variant);
+      history.replaceState(null, "", url);
+      renderVariantControls();
+    }
+
+    document.addEventListener("click", (event) => {
+      const target = event.target.closest("button");
+      if (!target) return;
+      if (target.dataset.reminder) {
+        event.preventDefault();
+        event.stopPropagation();
+        state = ReminderModel.toggleReminder(state, target.dataset.reminder);
+        renderState();
+        return;
+      }
+      const action = target.dataset.action;
+      if (action === "choose-variant") {
+        variant = target.dataset.variant;
+        document.body.dataset.variant = variant;
+        const url = new URL(location.href);
+        url.searchParams.set("variant", variant);
+        history.replaceState(null, "", url);
+        renderState();
+      } else if (action === "next-variant") advanceVariant(1);
+      else if (action === "previous-variant") advanceVariant(-1);
+      else if (action === "replay-alerts") { state = ReminderModel.replay(state); renderState(); }
+      else if (action === "dismiss-alert") { state = ReminderModel.dismissNext(state); renderState(); }
+      else if (action === "open-alert") { state = ReminderModel.dismissNext(state); renderState(); }
+      else if (action === "open-month") { $("#month-backdrop").hidden = false; renderMonthGrid(); }
+      else if (action === "close-month") { $("#month-backdrop").hidden = true; $("#date-popover").hidden = true; monthPopoverDay = null; }
+      else if (action === "close-popover") { $("#date-popover").hidden = true; monthPopoverDay = null; renderMonthGrid(); }
+      else if (target.dataset.weekday) {
+        selectedDay = Number(target.dataset.weekday);
+        document.querySelectorAll(".day-tab").forEach((tab) => tab.setAttribute("aria-selected", String(tab === target)));
+        renderWeek();
+      } else if (target.dataset.monthDay) renderMonthPopover(Number(target.dataset.monthDay));
+    });
+
+    $("#open-month").dataset.action = "open-month";
+    $("#close-month").dataset.action = "close-month";
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        if (!$("#date-popover").hidden) { $("#date-popover").hidden = true; monthPopoverDay = null; renderMonthGrid(); }
+        else if (!$("#month-backdrop").hidden) { $("#month-backdrop").hidden = true; }
+        return;
+      }
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      if (event.target.matches("input, textarea, select, [contenteditable='true']")) return;
+      event.preventDefault();
+      advanceVariant(event.key === "ArrowRight" ? 1 : -1);
+    });
+    $("#month-backdrop").addEventListener("click", (event) => {
+      if (event.target === $("#month-backdrop")) { $("#month-backdrop").hidden = true; $("#date-popover").hidden = true; monthPopoverDay = null; }
+    });
+    document.body.dataset.variant = variant;
+    renderState();
+  </script>
+</body>
+</html>

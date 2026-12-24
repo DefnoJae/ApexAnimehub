@@ -21,7 +21,7 @@ import { DetailTitle } from "./DetailTitle";
 import { HeroBackdrop } from "./HeroBackdrop";
 import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
-import { CharacterPanel } from "./CharacterPanel";
+import { CastPanel } from "./CastPanel";
 import { PosterCaption } from "./PosterCaption";
 import { DetailEpisodes } from "./DetailEpisodes";
 import { QuickList } from "./HomeDashboard";
@@ -128,7 +128,7 @@ export function AnimeDetails({
   onStudio?: (id: number, name: string) => void;
 }) {
   const [tab, setTab] = useState<
-    "episodes" | "related" | "recommendations"
+    "episodes" | "related" | "recommendations" | "cast"
   >("episodes");
   const detailTabsRef = useRef<HTMLElement>(null);
   const detailTabIndicatorRef = useRef<HTMLDivElement>(null);
@@ -495,7 +495,6 @@ export function AnimeDetails({
           </div>
         </div>
       </header>
-      <CharacterPanel animeId={anime.id} onClose={() => {}} />
       {orderAnime && (
         <div className="detail-watch-order-wrap">
           <Suspense fallback={<p role="status">Loading Watch Order…</p>}>
@@ -521,6 +520,7 @@ export function AnimeDetails({
             ["episodes", "Episodes", total],
             ["related", "Related", related.length],
             ["recommendations", "More Like This", recommendations.length],
+            ["cast", "Cast", null],
           ] as const
         ).map(([value, label, count]) => (
           <button
@@ -629,6 +629,16 @@ export function AnimeDetails({
                     : "No recommendations available for this anime yet."}
                 </p>
               )}
+            </section>
+          )}
+          {tab === "cast" && (
+            <section
+              className="detail-cast-panel glass"
+              role="tabpanel"
+              id="detail-panel-cast"
+              aria-labelledby="detail-tab-cast"
+            >
+              <CastPanel animeId={anime.id} />
             </section>
           )}
         </div>

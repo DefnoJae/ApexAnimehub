@@ -6,6 +6,8 @@
 const { fetchAniListGraphql } = require("./anilist-api.cjs");
 
 // GraphQL query – fetches anime media with character breakdown
+// Schema notes: Character.name is a CharacterName union (use `full`),
+// and voiceActors hangs off the CharacterEdge (a list of Staff).
 const CHARACTER_QUERY = `
   query ($id: Int) {
     Media(type: ANIME, id: $id) {
@@ -14,42 +16,20 @@ const CHARACTER_QUERY = `
         edges {
           node {
             id
-            name
-            nativeName
-            kanji
+            name { full }
             image { large medium }
-            popularity
           }
           voiceActors {
-            edges {
-              node {
-                name
-                nativeName
-                language
-                role
-                image { large medium }
-              }
-            }
+            id
+            name { full }
+            languageV2
+            image { large medium }
           }
         }
       }
-      averageScore
     }
   }
 `;
-
-function normalize(str) {
-  return String(str || "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-}
-
-function voiceActorMatch(va, language) {
-  const lang = (va.language || "").toUpperCase();
-  return language.some((l) => lang === l || lang.startsWith(l));
-}
 
 // Cache – per-anime, 10 min TTL, 50-entry LRU
 const charCache = new Map(),
@@ -77,21 +57,49 @@ async function fetchFromAniList(animeId) {
   try {
     const payload = await fetchAniListGraphql(
       undefined,
-      JSON.stringify({ query: CHARACTER_QUERY, variables: { id: animeId } })
+      { query: CHARACTER_QUERY, variables: { id: animeId } }
     );
     if (!payload.ok) throw new Error("AniList error " + payload.status);
     const data = await payload.json();
     const media = data.data && data.data.Media;
     if (!media || !media.characters) return null;
 
-    const chars = media.characters.edges.map((e) => e.node);
-    const vas = chars
-      .flatMap((c) => (c.voiceActors && c.voiceActors.edges
-        ? c.voiceActors.edges.map((va) => va.node).filter((v) => v)
-        : []));
+    // Each edge: { node: { id, name: {full}, image: {large, medium} },
+    //             voiceActors: [ { id, name: {full}, languageV2, image: {...} } ] }
+    const edges = (media.characters.edges || []).filter((e) => e && e.node);
 
-    const englishVas = vas.filter((va) => voiceActorMatch(va, ["EN", "ENG"]));
-    const japaneseVas = vas.filter((va) => voiceActorMatch(va, ["JA", "JPN"]));
+    const englishVas = [];
+    const japaneseVas = [];
+    const characters = edges.map((e) => {
+      const node = e.node || {};
+      const image =
+        node.image && node.image.large
+          ? node.image.large
+          : node.image && node.image.medium
+            ? node.image.medium
+            : null;
+      for (const va of e.voiceActors || []) {
+        if (!va) continue;
+        const vaImage =
+          va.image && va.image.large
+            ? va.image.large
+            : va.image && va.image.medium
+              ? va.image.medium
+              : null;
+        const entry = {
+          name: va.name && va.name.full ? va.name.full : "",
+          language: va.languageV2 || "",
+          image: vaImage,
+        };
+        if (entry.language === "English") englishVas.push(entry);
+        else if (entry.language === "Japanese") japaneseVas.push(entry);
+      }
+      return {
+        id: node.id,
+        name: node.name && node.name.full ? node.name.full : "",
+        image,
+      };
+    });
 
     const dedupe = (arr, getKey) => {
       const seen = new Set();
@@ -103,30 +111,17 @@ async function fetchFromAniList(animeId) {
       });
     };
 
-    const enrich = (arr, imgKey) =>
-      arr.map((va) => ({
-        name: va.name,
-        role: va.role || "",
-        language: va.language || "",
-        image: va.image && va.image[imgKey] ? va.image[imgKey] : null,
-      }));
-
     return {
       title: media.title,
-      characters: chars.map((c) => ({
+      characters: characters.map((c) => ({
         id: c.id,
         name: c.name,
-        nativeName: c.nativeName || "",
-        kanji: c.kanji || "",
-        image:
-          c.image && c.image.large
-            ? c.image.large
-            : c.image && c.image.medium
-              ? c.image.medium
-            : null,
-        popularity: c.popularity || 0,
-        englishVAs: enrich(dedupe(englishVas, (v) => normalize(v.name)), "large"),
-        japaneseVAs: enrich(dedupe(japaneseVas, (v) => normalize(v.name)), "large"),
+        nativeName: "",
+        kanji: "",
+        image: c.image,
+        popularity: 0,
+        englishVAs: dedupe(englishVas, (v) => v.name),
+        japaneseVAs: dedupe(japaneseVas, (v) => v.name),
       })),
     };
   } catch (err) {
