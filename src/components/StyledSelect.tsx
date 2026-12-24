@@ -158,10 +158,10 @@ export function StyledSelect({
       }
     }
   };
-  const parent =
-    trigger.current?.closest('[role="dialog"], .ReactModal__Content') ||
-    document.fullscreenElement ||
-    document.body;
+  // Portaling into a dialog with overflow clipping or backdrop-filter (such as
+  // the SignSync panel) makes a fixed menu position relative to that ancestor
+  // and clips it, so always mount outside those containers.
+  const parent = document.fullscreenElement || document.body;
   return (
     <span className="styled-select" style={style}>
       <select {...props} ref={native} hidden aria-hidden="true" tabIndex={-1}>

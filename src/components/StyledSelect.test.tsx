@@ -66,3 +66,32 @@ test("styled menu updates the existing form handler, supports keyboard and dismi
     node.remove();
   }
 });
+
+test("the menu portals outside a blurred, clipped dialog", () => {
+  const node = document.createElement("div");
+  node.setAttribute("role", "dialog");
+  node.style.backdropFilter = "blur(14px)";
+  node.style.overflow = "auto";
+  document.body.append(node);
+  const root = createRoot(node);
+  try {
+    act(() =>
+      root.render(
+        <StyledSelect aria-label="Subtitle source" defaultValue="a">
+          <option value="a">Signs A</option>
+          <option value="b">Signs B</option>
+        </StyledSelect>,
+      ),
+    );
+    act(() =>
+      (node.querySelector("button") as HTMLButtonElement).click(),
+    );
+    const menu = document.querySelector('[role="listbox"]');
+    expect(menu).not.toBeNull();
+    expect(node.contains(menu)).toBe(false);
+    expect(document.body.contains(menu)).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+  }
+});

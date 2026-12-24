@@ -35,6 +35,24 @@ interface Transport {
   togglePlay(): void;
   paused(): boolean;
 }
+function sourceParts(label: string) {
+  const [name = "", release = ""] = label.split(" · ");
+  return {
+    name,
+    group: (release.match(/\[([^\]]+)\]/) || [])[1] || "",
+  };
+}
+function sourceKey(track: Track | undefined) {
+  if (!track) return "";
+  const { name, group } = sourceParts(track.label);
+  const normalize = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/\bs?\d{1,2}e\d{1,2}\b|\bep(?:isode)?\.?\s*\d+\b|\b\d{2,3}p\b/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  return `${normalize(group)}|${normalize(name)}`;
+}
 export function SignSync({
   animeId,
   episode,
@@ -100,6 +118,24 @@ export function SignSync({
     if (next === 0) clearSavedOffset(activeKey);
     else writeSavedOffset(activeKey, next);
   };
+  const selectTrack = (id: string) => {
+    setSelected(id);
+    setStyledFailed(false);
+    const key = sourceKey(tracks.find((track) => track.id === id));
+    if (!key) return;
+    try {
+      localStorage.setItem(
+        settingKey,
+        JSON.stringify({ ...saved(), preferredSource: key }),
+      );
+    } catch {}
+  };
+  const cycleTrack = (step: number) => {
+    if (!tracks.length) return;
+    const ids = ["", ...tracks.map((track) => track.id)];
+    const at = ids.indexOf(selected);
+    selectTrack(ids[(at + step + ids.length) % ids.length]);
+  };
   const search = async () => {
     request.current?.abort();
     const abort = new AbortController();
@@ -158,7 +194,20 @@ export function SignSync({
       );
       setStyledFailed(false);
       setTracks(valid);
-      if (valid.length) setSelected(valid[0].id);
+      if (valid.length) {
+        const preferred = String(saved().preferredSource || "");
+        const [preferredGroup] = preferred.split("|");
+        const restored =
+          valid.find((track) => sourceKey(track) === preferred) ||
+          (preferredGroup
+            ? valid.find(
+                (track) =>
+                  sourceParts(track.label).group.toLowerCase() ===
+                  preferredGroup,
+              )
+            : undefined);
+        setSelected((restored || valid[0]).id);
+      }
       setMessage(data.message || "No matching subtitles found.");
     } catch (error) {
       if (!abort.signal.aborted)
@@ -634,23 +683,59 @@ export function SignSync({
                     </button>
                     {message && <p role="status">{message}</p>}
                     {tracks.length > 0 && (
-                      <label>
-                        Subtitle source
+                      <div className="signsync-sources">
+                        <div className="signsync-sources-head">
+                          <label htmlFor="signsync-source-select">
+                            Try other subtitles
+                            <span className="signsync-sources-count">
+                              {Math.max(
+                                0,
+                                tracks.findIndex((track) => track.id === selected) +
+                                  1,
+                              )}{" "}
+                              / {tracks.length}
+                            </span>
+                          </label>
+                          <div className="signsync-cycle">
+                            <button
+                              type="button"
+                              aria-label="Previous subtitle source"
+                              disabled={tracks.length < 2}
+                              onClick={() => cycleTrack(-1)}
+                            >
+                              ‹
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Next subtitle source"
+                              disabled={tracks.length < 2}
+                              onClick={() => cycleTrack(1)}
+                            >
+                              ›
+                            </button>
+                          </div>
+                        </div>
                         <StyledSelect
+                          id="signsync-source-select"
+                          aria-label="Try other subtitles"
                           value={selected}
-                          onChange={(e) => {
-                            setSelected(e.target.value);
-                            setStyledFailed(false);
-                          }}
+                          onChange={(e) => selectTrack(e.target.value)}
                         >
                           <option value="">Off</option>
-                          {tracks.map((track) => (
+                          {tracks.map((track, index) => (
                             <option key={track.id} value={track.id}>
-                              {track.label}
+                              {index + 1}. {track.label}
                             </option>
                           ))}
                         </StyledSelect>
-                      </label>
+                        {selected &&
+                          sourceKey(selectedTrack) ===
+                            String(saved().preferredSource || "") && (
+                            <small className="signsync-saved-source">
+                              Saved for this anime
+                            </small>
+                          )}
+                      </div>
                     )}
                     {selectedTrack?.kind === "unverified" && (
                       <small className="signsync-hint">

@@ -582,3 +582,61 @@ test("SignSync forwards the anime title and retries a transient search failure o
   }
 });
 
+test("Try other subtitles lists every source, cycles, and saves the choice for the anime", async () => {
+  const app = mountSignSync({ tracks: TWO_TRACKS });
+  try {
+    act(() =>
+      (app.node.querySelector(".signsync-trigger") as HTMLButtonElement).click(),
+    );
+    await act(async () =>
+      (app.node.querySelector(".signsync-find") as HTMLButtonElement).click(),
+    );
+    const panel = app.node.querySelector(".signsync-panel")!;
+    expect(panel.textContent).toContain("Try other subtitles");
+    expect(panel.querySelector(".signsync-sources-count")?.textContent).toContain(
+      "1 / 2",
+    );
+    act(() =>
+      (
+        panel.querySelector(".styled-select-trigger") as HTMLButtonElement
+      ).click(),
+    );
+    const options = Array.from(
+      document.querySelectorAll(".styled-select-option"),
+    ).map((item) => item.textContent);
+    expect(options).toHaveLength(3);
+    expect(options[1]).toContain("Signs A");
+    expect(options[2]).toContain("Signs B");
+    const menu = document.querySelector('[role="listbox"]');
+    expect(panel.contains(menu)).toBe(false);
+    act(() =>
+      (
+        panel.querySelector(
+          "[aria-label='Next subtitle source']",
+        ) as HTMLButtonElement
+      ).click(),
+    );
+    expect(panel.querySelector(".signsync-sources-count")?.textContent).toContain(
+      "2 / 2",
+    );
+    expect(panel.textContent).toContain("Saved for this anime");
+    expect(
+      JSON.parse(localStorage.getItem("apex_signsync_v1_1_dub")!).preferredSource,
+    ).toBe("|signs b");
+    app.setTime(52);
+    expect(app.node.querySelector(".signsync-captions")?.textContent).toBe(
+      "Other source",
+    );
+    app.rerender(3);
+    expect(
+      app.node.querySelector(".signsync-sources-count")?.textContent,
+    ).toContain("2 / 2");
+    app.setTime(52);
+    expect(app.node.querySelector(".signsync-captions")?.textContent).toBe(
+      "Other source",
+    );
+  } finally {
+    app.cleanup();
+  }
+});
+

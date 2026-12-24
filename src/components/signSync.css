@@ -65,6 +65,43 @@
   color: inherit;
   font-weight: 700;
 }
+.signsync-sources {
+  margin: 12px 0 4px;
+}
+.signsync-sources-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.signsync-sources-head label {
+  flex: 1;
+  margin: 0;
+  align-items: center;
+  font-weight: 700;
+}
+.signsync-sources-count {
+  color: #bfb6cc;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.signsync-cycle {
+  display: flex;
+  gap: 4px;
+}
+.signsync-cycle button {
+  padding: 3px 8px;
+  border: 1px solid #ffffff24;
+  background: #ffffff0f;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+}
+.signsync-saved-source {
+  margin: 5px 0 0 !important;
+  color: #b8e6a0 !important;
+  font-size: 11px;
+}
 .signsync-manual {
   top: 16px;
   right: 16px;

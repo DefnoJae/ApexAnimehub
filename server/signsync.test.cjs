@@ -738,6 +738,58 @@ test("mixed Dialogue & Signs subtitles never become the default signs track", as
   }
 });
 
+test("stylized ASS signs outrank plain forced signs", async () => {
+  const before = global.fetch;
+  const plain =
+    "[Script Info]\n[V4+ Styles]\nFormat: Name\nStyle: Default\n[Events]\n" +
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+    "Dialogue: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,DRIP\n";
+  const styled =
+    "[Script Info]\n[V4+ Styles]\nFormat: Name\nStyle: Default\nStyle: Sign\n[Events]\n" +
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+    "Dialogue: 0,0:00:04.00,0:00:05.00,Sign,,0,0,0,,{\\pos(320,180)\\c&H00FFAA&}DRIP\n";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 207331 },
+        episodes: { "5": { anidbEid: 317996, seasonNumber: 1 } },
+      });
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("eid") === "317996")
+      return Response.json([
+        { anidb_eid: 317996, title: "[Styled] Show - S01E05", id: 702235 },
+      ]);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("id") === "702235")
+      return Response.json({
+        id: 702235,
+        attachments: [
+          {
+            id: 3762000,
+            type: "subtitle",
+            info: { language_code: "eng", format: "ASS", name: "English (Forced)" },
+            url: "https://storage.animetosho.net/attachments/1000a/plain.xz",
+          },
+          {
+            id: 3762001,
+            type: "subtitle",
+            info: { language_code: "eng", format: "ASS", name: "Signs Only [Styled]" },
+            url: "https://storage.animetosho.net/attachments/1000a/styled.xz",
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net")
+      return new Response(u.pathname.includes("plain") ? plain : styled);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(207331, 5);
+    assert.equal(result.tracks[0].id, "3762001");
+    assert.ok(result.tracks[0].ass.includes("\\pos(320,180)"));
+  } finally {
+    global.fetch = before;
+  }
+});
+
 test("search without an episode mapping and no source title is friendly", async () => {
   const before = global.fetch;
   global.fetch = async () =>

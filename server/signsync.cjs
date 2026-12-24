@@ -109,6 +109,16 @@ function signsPriority(track) {
     ? 2
     : 1;
 }
+function stylingScore(track) {
+  // Stylized signs releases carry positioned dialogue lines, colour overrides,
+  // and many named ASS styles; prefer those over plain-looking forced tracks.
+  const ass = String(track.ass || "");
+  if (!ass) return 0;
+  const positioned = (ass.match(/\\(?:pos|move)\s*\(/g) || []).length;
+  const colored = (ass.match(/&H[0-9A-Fa-f]{6}&/g) || []).length;
+  const styles = (ass.match(/^Style:/gm) || []).length;
+  return Math.min(positioned, 80) * 3 + Math.min(colored, 120) + styles * 2;
+}
 function englishScore(track) {
   // Sample cues spread across the whole track so title-card English at the
   // start doesn't mask non-English body text (e.g. Russian/Signs tracks).
@@ -629,11 +639,13 @@ async function search(id, episode, preferredTitle) {
     const deduped = [
       ...new Map(tracks.map((track) => [track.id, track])).values(),
     ];
-    // Prefer explicit signs-only / forced / signs & songs tracks, then derived
-    // signs, then full captions; within a tier prefer real English.
+    // Prefer explicit signs-only / forced / signs & songs tracks, favouring
+    // richly styled ASS signs (colours, positions) over plain forced text,
+    // then derived signs, then full captions; within a tier prefer real English.
     deduped.sort(
       (a, b) =>
         signsPriority(b) - signsPriority(a) ||
+        stylingScore(b) - stylingScore(a) ||
         Number(b.kind === "signs") - Number(a.kind === "signs") ||
         englishScore(b) - englishScore(a),
     );
