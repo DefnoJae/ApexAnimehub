@@ -66,7 +66,7 @@ async function boundedRead(url, signal) {
     await new Promise((resolve) => waitingReads.push(resolve));
   activeReads++;
   try {
-    return await read(url, signal);
+    return await read(url, signal, 0, 8000);
   } finally {
     activeReads--;
     waitingReads.shift()?.();
