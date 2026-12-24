@@ -21,8 +21,7 @@ import { DetailTitle } from "./DetailTitle";
 import { HeroBackdrop } from "./HeroBackdrop";
 import { PosterPersonalRating } from "./PosterPersonalRating";
 import { AnimeBadges } from "./AnimeBadges";
-import { DetailComments } from "./DetailComments";
-import { fetchAnimeReviews } from "../utils/animeReviews";
+import { CharacterPanel } from "./CharacterPanel";
 import { PosterCaption } from "./PosterCaption";
 import { DetailEpisodes } from "./DetailEpisodes";
 import { QuickList } from "./HomeDashboard";
@@ -227,13 +226,7 @@ export function AnimeDetails({
   const hasDub = providerHasDub || (indexedDubId !== null && indexedDubId === anime.idMal);
   const audio = hasDub ? preferredAudio : "sub";
 
-  useEffect(() => {
-    // Prefetch AniList reviews through the shared AniList budget so the tab feels instant
-    // without creating extra rate-limit pressure.
-    const controller = new AbortController();
-    void fetchAnimeReviews(anime.id, 1, controller.signal).catch(() => {});
-    return () => controller.abort();
-  }, [anime.id]);
+
 
   useLayoutEffect(() => {
     const nav = detailTabsRef.current;
@@ -502,6 +495,7 @@ export function AnimeDetails({
           </div>
         </div>
       </header>
+      <CharacterPanel animeId={anime.id} onClose={() => {}} />
       {orderAnime && (
         <div className="detail-watch-order-wrap">
           <Suspense fallback={<p role="status">Loading Watch Order…</p>}>
@@ -527,7 +521,6 @@ export function AnimeDetails({
             ["episodes", "Episodes", total],
             ["related", "Related", related.length],
             ["recommendations", "More Like This", recommendations.length],
-            ["comments", "Comments", null],
           ] as const
         ).map(([value, label, count]) => (
           <button
@@ -577,16 +570,6 @@ export function AnimeDetails({
                 onDubAvailability={setProviderHasDub}
               />
             </div>
-          )}
-          {tab === "comments" && (
-            <section
-              role="tabpanel"
-              id="detail-panel-comments"
-              aria-labelledby="detail-tab-comments"
-              className="detail-comments-panel glass"
-            >
-              <DetailComments anilistId={anime.id} />
-            </section>
           )}
           {(tab === "related" || tab === "recommendations") && (
             <section
