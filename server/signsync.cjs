@@ -24,12 +24,12 @@ function allowed(raw) {
       (u.hostname === "api.ani.zip" && u.pathname === "/mappings"))
   );
 }
-async function read(url, signal, redirects = 0) {
+async function read(url, signal, redirects = 0, timeout = 6000) {
   if (!allowed(url) || redirects > 2)
     throw new Error("Unsupported subtitle host");
   const r = await fetch(url, {
     redirect: "manual",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
   });
   if (r.status >= 300 && r.status < 400 && r.headers.get("location"))
     return read(
@@ -52,8 +52,8 @@ async function read(url, signal, redirects = 0) {
   }
   return Buffer.concat(chunks);
 }
-async function json(url, signal) {
-  return JSON.parse((await read(url, signal)).toString("utf8"));
+async function json(url, signal, redirects = 0, timeout = 6000) {
+  return JSON.parse((await read(url, signal, redirects, timeout)).toString("utf8"));
 }
 function episodeAttachments(torrent, episode, season) {
   const files = torrent.files || [];
@@ -243,6 +243,20 @@ function decodeXml(value) {
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
 }
+function matchesEpisode(name, episode) {
+  const seasonEpisode = name.match(
+    /\bS(\d{1,2})[ ._-]*E(\d{1,3})(?:\s*[-~]\s*E?(\d{1,3}))?(?=[\s[._(-]|$)/i,
+  );
+  const range =
+    seasonEpisode ||
+    name.match(
+      /(?:[ _]-[ _]|\bEpisode\s+|\bE)(\d{1,3})(?:\s*[-~]\s*(\d{1,3}))?(?=[\s[._(]|$)/i,
+    );
+  if (!range) return true;
+  const first = Number(seasonEpisode ? range[2] : range[1]);
+  const last = Number((seasonEpisode ? range[3] : range[2]) || first);
+  return episode >= first && episode <= last;
+}
 function parseNyaaRss(xml, episode) {
   if (xml.length > 1000000 || !/<rss\b/i.test(xml)) return [];
   const out = [],
@@ -259,44 +273,35 @@ function parseNyaaRss(xml, episode) {
       item
         .match(/<nyaa:infoHash>([0-9a-f]{40})<\/nyaa:infoHash>/i)?.[1]
         ?.toLowerCase() || "";
-    const seasonEpisode = title.match(
-      /\bS(\d{1,2})[ ._-]*E(\d{1,3})(?:\s*[-~]\s*E?(\d{1,3}))?(?=[\s[._(-]|$)/i,
-    );
-    const range =
-      seasonEpisode ||
-      title.match(
-        /(?:[ _]-[ _]|\bEpisode\s+|\bE)(\d{1,3})(?:\s*[-~]\s*(\d{1,3}))?(?=[\s[._(]|$)/i,
-      );
     if (!id || !hash || !title || seen.has(id)) continue;
-    if (range) {
-      const first = Number(seasonEpisode ? range[2] : range[1]);
-      const last = Number(
-        (seasonEpisode ? range[3] : range[2]) || first,
-      );
-      if (episode < first || episode > last) continue;
-    }
+    if (!matchesEpisode(title, episode)) continue;
     seen.add(id);
     out.push({ id, title, hash });
   }
   return out;
 }
-async function nyaaTracks(title, episode, season, signal) {
-  if (!title) return [];
-  const xml = (
-    await read(
-      "https://nyaa.si/?page=rss&c=1_2&f=0&q=" + encodeURIComponent(title),
-      signal,
-    )
-  ).toString("utf8");
+function selectRows(rows, title, episode) {
   const words = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .split(" ")
     .filter((word) => word.length > 2);
-  const rows = parseNyaaRss(xml, episode)
+  const seen = new Set();
+  return rows
     .filter((row) => {
+      if (
+        !Number.isSafeInteger(row.id) ||
+        !row.hash ||
+        !row.title ||
+        !matchesEpisode(row.title, episode) ||
+        seen.has(row.id)
+      )
+        return false;
       const haystack = row.title.toLowerCase().replace(/[^a-z0-9]+/g, " ");
-      return words.every((word) => haystack.split(" ").includes(word));
+      if (!words.every((word) => haystack.split(" ").includes(word)))
+        return false;
+      seen.add(row.id);
+      return true;
     })
     .sort(
       (a, b) =>
@@ -304,6 +309,63 @@ async function nyaaTracks(title, episode, season, signal) {
         Number(/dual|multi.?audio|signs|songs/i.test(a.title)),
     )
     .slice(0, 8);
+}
+async function feedSearchRows(title, episode, season, signal) {
+  // Cloudflare egress to nyaa.si is often rate-limited (429); AnimeTosho's
+  // feed search indexes the same Nyaa torrents and their info hashes.
+  const query =
+    title +
+    " S" +
+    String(season).padStart(2, "0") +
+    "E" +
+    String(episode).padStart(2, "0");
+  let lastError;
+  for (const host of ["feed.animetosho.net", "feed.animetosho.xyz"]) {
+    try {
+      const feed = await json(
+        "https://" + host + "/feed/json?q=" + encodeURIComponent(query),
+        signal,
+        0,
+        14000,
+      );
+      if (!Array.isArray(feed)) continue;
+      return feed.map((entry) => ({
+        id: Number(entry.nyaa_id),
+        hash: String(entry.info_hash || "").toLowerCase(),
+        title: String(entry.title || ""),
+      }));
+    } catch (err) {
+      lastError = err;
+      if (signal.aborted) break;
+    }
+  }
+  throw lastError || new Error("AnimeTosho feed search unavailable");
+}
+async function nyaaTracks(title, episode, season, signal) {
+  if (!title) return [];
+  const nyaa = (async () => {
+    const xml = (
+      await read(
+        "https://nyaa.si/?page=rss&c=1_2&f=0&q=" + encodeURIComponent(title),
+        signal,
+      )
+    ).toString("utf8");
+    return parseNyaaRss(xml, episode);
+  })();
+  const tosho = feedSearchRows(title, episode, season, signal).catch((err) => {
+    if (!String(err).includes("(404)"))
+      console.error("SignSync AnimeTosho search failed", String(err));
+    return [];
+  });
+  let rows = [];
+  try {
+    rows = await nyaa;
+  } catch (err) {
+    console.error("SignSync Nyaa RSS failed", String(err));
+  }
+  if (!rows.length) rows = await tosho;
+  else tosho.catch(() => {});
+  rows = selectRows(rows, title, episode);
   const results = await Promise.allSettled(
     rows.map(async (row) => {
       const detail = await json(
@@ -372,6 +434,8 @@ async function search(id, episode, preferredTitle) {
         if (!clientTitle) throw new Error("Anime identity could not be verified");
       } else mapping = found;
     } catch (err) {
+      if (!String(err).includes("(404)"))
+        console.error("SignSync ani.zip lookup failed", id, String(err));
       if (signal.aborted) throw err;
       if (!clientTitle) throw err;
     }
@@ -454,7 +518,8 @@ async function search(id, episode, preferredTitle) {
         const fallback = await nyaaTracks(title, episode, season, signal);
         reached = true;
         tracks.push(...fallback);
-      } catch {
+      } catch (err) {
+        console.error("SignSync Nyaa fallback failed", id, episode, String(err));
         /* Nyaa is a fallback; keep the AniDB result if it worked. */
       }
     }

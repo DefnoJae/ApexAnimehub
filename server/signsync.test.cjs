@@ -793,3 +793,71 @@ test("a 404 from ani.zip still finds subtitles when the player provides the titl
     global.fetch = before;
   }
 });
+
+test("a Nyaa 429 falls back to AnimeTosho feed search for the same episode", async () => {
+  const before = global.fetch;
+  const title = "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life";
+  const hash = "d".repeat(40);
+  const urls = [];
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    urls.push(u.href);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 207329, mal_id: 63431 },
+        episodes: {},
+        images: [],
+      });
+    if (u.hostname === "nyaa.si")
+      return new Response("too many requests", { status: 429 });
+    if (
+      u.hostname === "feed.animetosho.net" &&
+      u.pathname === "/feed/json" &&
+      u.searchParams.get("q") === title + " S01E05"
+    )
+      return Response.json([
+        {
+          nyaa_id: 999,
+          info_hash: "e".repeat(40),
+          title: "[Doomdos] - " + title + " - S01E12 [1080p]",
+        },
+        {
+          nyaa_id: 2189584,
+          info_hash: hash,
+          title: "[Doomdos] - " + title + " - S01E05 [2160p IQ WEB-DL]",
+        },
+      ]);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("nyaa_id") === "2189584")
+      return Response.json({
+        nyaa_id: 2189584,
+        info_hash: hash,
+        files: [
+          {
+            filename: "Show S01E05.mkv",
+            attachments: [
+              {
+                id: 3818183,
+                type: "subtitle",
+                info: { language_code: "eng", format: "SRT", name: "English" },
+                url: "https://storage.animetosho.net/attachments/1000d/4007.xz",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net")
+      return new Response(
+        "1\n00:00:13,140 --> 00:00:13,970\nLily?\n\n2\n00:00:14,060 --> 00:00:16,020\nI'm just practicing.\n",
+      );
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(207329, 5, title);
+    assert.equal(result.tracks.length, 1);
+    assert.equal(result.tracks[0].id, "3818183");
+    assert.ok(result.tracks[0].cues.some((cue) => /Lily/.test(cue.text)));
+    assert.ok(urls.every((url) => !url.includes("nyaa_id=999")));
+  } finally {
+    global.fetch = before;
+  }
+});
