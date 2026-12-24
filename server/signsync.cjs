@@ -178,7 +178,7 @@ function classify(content, explicitSigns) {
   return out;
 }
 async function torrentTracks(torrent, episode, season, signal, release, prefix) {
-  const out = [];
+  const candidates = [];
   for (const a of episodeAttachments(torrent, episode, season).slice(0, 8)) {
     const meta = a.info || {},
       name = String(meta.name || meta.title || ""),
@@ -193,37 +193,44 @@ async function torrentTracks(torrent, episode, season, signal, release, prefix) 
       meta.forced === true;
     const type = String(meta.codec || meta.format || "ass").toLowerCase();
     if (!explicit && !/ass|ssa|srt|vtt|subrip|webvtt/.test(type)) continue;
-    try {
+    candidates.push({ a, n, label, explicit });
+  }
+  // Attachments are fetched in parallel: one slow download must not stall
+  // the other subtitle tracks in the same release.
+  const loaded = await Promise.allSettled(
+    candidates.map(async ({ a, n }) => {
       const url =
         a.url ||
         "https://animetosho.org/storage/attach/" +
           n.toString(16).padStart(8, "0") +
           "/subtitle.ass.xz";
       const bytes = await read(url, signal);
-      const content =
-        bytes.subarray(0, 6).toString("hex") === "fd377a585a00"
-          ? require("./seasubs-xz.cjs").decode(bytes)
-          : bytes.toString("utf8");
-      for (const item of classify(content, explicit)) {
-        const title = String(release || "Subtitle release").slice(0, 180);
-        out.push({
-          id: String(n) + item.suffix,
-          kind: item.kind,
-          label:
-            (explicit
-              ? label
-              : item.kind === "signs"
-                ? "Signs & Songs (extracted)"
-                : "Unverified captions") +
-            " · " +
-            (prefix || "") +
-            title,
-          cues: item.cues,
-          ass: item.ass,
-        });
-      }
-    } catch {
-      /* One unavailable attachment must not replace a working track. */
+      return bytes.subarray(0, 6).toString("hex") === "fd377a585a00"
+        ? require("./seasubs-xz.cjs").decode(bytes)
+        : bytes.toString("utf8");
+    }),
+  );
+  const out = [];
+  for (let i = 0; i < loaded.length; i++) {
+    if (loaded[i].status !== "fulfilled") continue;
+    const { n, label, explicit } = candidates[i];
+    for (const item of classify(loaded[i].value, explicit)) {
+      const title = String(release || "Subtitle release").slice(0, 180);
+      out.push({
+        id: String(n) + item.suffix,
+        kind: item.kind,
+        label:
+          (explicit
+            ? label
+            : item.kind === "signs"
+              ? "Signs & Songs (extracted)"
+              : "Unverified captions") +
+          " · " +
+          (prefix || "") +
+          title,
+        cues: item.cues,
+        ass: item.ass,
+      });
     }
     if (out.length >= 4) break;
   }
@@ -521,10 +528,10 @@ async function search(id, episode, preferredTitle) {
           for (
             let offset = 0;
             offset < entries.length && tracks.length < 8;
-            offset += 3
+            offset += 6
           ) {
             const results = await Promise.allSettled(
-              entries.slice(offset, offset + 3).map(async (entry) => {
+              entries.slice(offset, offset + 6).map(async (entry) => {
                 if (!Number.isSafeInteger(Number(entry.id))) return [];
                 const torrent = await json(
                   "https://" + host + "/json?show=torrent&id=" + entry.id,
