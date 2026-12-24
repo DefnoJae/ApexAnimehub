@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { StyledSelect } from "./StyledSelect";
 import { X } from "lucide-react";
 
 interface VoiceActor {
@@ -9,14 +8,20 @@ interface VoiceActor {
   image: string | null;
 }
 
-interface CharacterInfo {
+interface CharacterEntry {
   id: number;
   name: string;
   nativeName: string;
   kanji: string;
   image: string | null;
+  popularity: number;
   englishVAs: VoiceActor[];
   japaneseVAs: VoiceActor[];
+}
+
+interface CharacterData {
+  title: { romaji?: string; english?: string; native?: string };
+  characters: CharacterEntry[];
 }
 
 interface Props {
@@ -24,122 +29,108 @@ interface Props {
   onClose: () => void;
 }
 
-/**
- * Miruro‑style character panel that shows:
- * • Character thumbnails with English & Japanese voice actors
- * • A close button (×) to dismiss the panel
- * • Fallback when no data is available
- */
 export function CharacterPanel({ animeId, onClose }: Props) {
-  const [info, setInfo] = useState<CharacterInfo | null>(null);
+  const [data, setData] = useState<CharacterData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Fetch character data from the new server API
+    let cancelled = false;
     fetch(`/api/character?id=${animeId}`)
       .then((r) => r.json())
-      .then((data) => {
-        if (!data || !data.characters?.length) return;
-        const chars = data.characters;
-
-        // Build VA lists from all characters
-        const allVas = chars.flatMap((c: any) => (c.voiceActors?.edges?.map((va: any) => va.node) || []) || []);
-        const englishVAs = allVas.filter((va: any) => va.language === "EN").map((va: any) => ({
-          name: va.name,
-          role: va.role || "Unknown role",
-          language: va.language || "unknown",
-          image: va.image?.large || null,
-        }));
-        const japaneseVAs = allVas.filter((va: any) => va.language === "JA").map((va: any) => ({
-          name: va.name,
-          role: va.role || "Unknown role",
-          language: va.language || "unknown",
-          image: va.image?.large || null,
-        }));
-
-        setInfo({
-          id: data.Media?.id || animeId,
-          name: data.title?.english || data.title?.romaji || "Unknown",
-          nativeName: data.title?.native || "",
-          kanji: "",
-          image: chars[0]?.node?.image?.large || null,
-          englishVAs,
-          japaneseVAs,
-        });
+      .then((json: CharacterData) => {
+        if (cancelled) return;
+        if (!json || !json.characters || json.characters.length === 0) {
+          setData(null);
+        } else {
+          setData(json);
+        }
       })
-      .catch((e) => console.error("Character panel fetch error", e))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        console.error("Character panel fetch error", e);
+        if (!cancelled) setData(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [animeId]);
 
-  if (loading) {
-    return null; // render nothing while loading – the caller can show a skeleton
-  }
-
-  if (!info) {
+  if (loading) return null;
+  if (!data || !data.characters || data.characters.length === 0) {
     return <div>No character data available</div>;
   }
 
   return (
     <div className="character-panel overlay" onClick={onClose}>
       <div className="character-panel-inner" onClick={(e) => e.stopPropagation()}>
-        <button className="character-panel-close" aria-label="Close" onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}>
+        <button
+          className="character-panel-close"
+          aria-label="Close"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+        >
           <X size={24} />
         </button>
 
-        <h2>{info.name} {info.nativeName ? `(${info.nativeName})` : ""}</h2>
+        <h2>{data.title?.english || data.title?.romaji || "Unknown"}</h2>
+        {data.title?.native ? <p>{data.title.native}</p> : null}
 
-        {/* English Voice Actors */}
-        <section className="voice-actors english">
-          <h3>English Voice Actors</h3>
-          {info.englishVAs.length > 0 ? (
-            <ul>
-              {info.englishVAs.map((va, i) => (
-                <li key={i}>
-                  {va.image
-                    ? <img
-                        src={va.image}
-                        alt={va.name}
-                        width={60}
-                        height={80}
-                        loading="lazy"
-                      />
-                    : null}
-                  <span>{va.name} as {va.role}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No English voice actors listed.</p>
-          )}
-        </section>
-
-        {/* Japanese Voice Actors */}
-        <section className="voice-actors japanese">
-          <h3>Japanese Voice Actors</h3>
-          {info.japaneseVAs.length > 0 ? (
-            <ul>
-              {info.japaneseVAs.map((va, i) => (
-                <li key={i}>
-                  {va.image
-                    ? <img
-                        src={va.image}
-                        alt={va.name}
-                        width={60}
-                        height={80}
-                        loading="lazy"
-                      />
-                    : null}
-                  <span>{va.name} as {va.role}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No Japanese voice actors listed.</p>
-          )}
-        </section>
+        {data.characters.map((c) => (
+          <section key={c.id} className="character-card">
+            {c.image ? (
+              <img src={c.image} alt={c.name} width={60} height={80} loading="lazy" />
+            ) : null}
+            <div>
+              <h3>{c.name}</h3>
+              {c.nativeName ? <p>{c.nativeName}</p> : null}
+              {c.kanji ? <p>{c.kanji}</p> : null}
+            </div>
+            <div>
+              <h4>English Voice Actors</h4>
+              {c.englishVAs.length > 0 ? (
+                <ul>
+                  {c.englishVAs.map((va, i) => (
+                    <li key={i}>
+                      {va.image ? (
+                        <img src={va.image} alt={va.name} width={32} height={40} loading="lazy" />
+                      ) : null}
+                      <span>
+                        {va.name}
+                        {va.role ? ` as ${va.role}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No English voice actors listed.</p>
+              )}
+            </div>
+            <div>
+              <h4>Japanese Voice Actors</h4>
+              {c.japaneseVAs.length > 0 ? (
+                <ul>
+                  {c.japaneseVAs.map((va, i) => (
+                    <li key={i}>
+                      {va.image ? (
+                        <img src={va.image} alt={va.name} width={32} height={40} loading="lazy" />
+                      ) : null}
+                      <span>
+                        {va.name}
+                        {va.role ? ` as ${va.role}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No Japanese voice actors listed.</p>
+              )}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );

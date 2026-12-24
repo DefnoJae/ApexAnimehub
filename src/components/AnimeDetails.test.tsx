@@ -229,7 +229,7 @@ test("detail navigation contains only episodes, related anime and recommendation
   );
   expect(
     Array.from(node.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
-  ).toEqual(["Episodes12", "Related1", "More Like This1", "Comments"]);
+  ).toEqual(["Episodes12", "Related1", "More Like This1"]);
   await act(async () =>
     (node.querySelector("#detail-tab-related") as HTMLButtonElement).click(),
   );

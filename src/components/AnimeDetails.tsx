@@ -128,7 +128,7 @@ export function AnimeDetails({
   onStudio?: (id: number, name: string) => void;
 }) {
   const [tab, setTab] = useState<
-    "episodes" | "related" | "recommendations" | "comments"
+    "episodes" | "related" | "recommendations"
   >("episodes");
   const detailTabsRef = useRef<HTMLElement>(null);
   const detailTabIndicatorRef = useRef<HTMLDivElement>(null);

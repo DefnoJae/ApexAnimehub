@@ -1,13 +1,11 @@
 // Resolve character and voice actor data from AniList.
 // Uses AniList GraphQL with a fallback to Jikan (MAL) when AniList is
-// rate‑limited or unavailable.  The response format is kept stable so the
+// rate-limited or unavailable. The response format is kept stable so the
 // React component can depend on it without knowing the source.
 
 const { fetchAniListGraphql } = require("./anilist-api.cjs");
 
-// ---------------------------------------------------------------------------
 // GraphQL query – fetches anime media with character breakdown
-// ---------------------------------------------------------------------------
 const CHARACTER_QUERY = `
   query ($id: Int) {
     Media(type: ANIME, id: $id) {
@@ -40,13 +38,10 @@ const CHARACTER_QUERY = `
   }
 `;
 
-// ---------------------------------------------------------------------------
-// Normalise helpers (same style as studios.cjs)
-// ---------------------------------------------------------------------------
 function normalize(str) {
   return String(str || "")
     .normalize("NFKD")
-    .replace(/\u0300-\u036f/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 }
@@ -56,9 +51,7 @@ function voiceActorMatch(va, language) {
   return language.some((l) => lang === l || lang.startsWith(l));
 }
 
-// ---------------------------------------------------------------------------
-// Cache – per‑anime, 10 min TTL, 50‑entry LRU
-// ---------------------------------------------------------------------------
+// Cache – per-anime, 10 min TTL, 50-entry LRU
 const charCache = new Map(),
   charPending = new Map();
 
@@ -77,12 +70,9 @@ function getCached(id) {
 
 function setCached(id, data) {
   cullCache();
-  charCache.set(id, { data, expires: Date.now() + 600_000 }); // 10 min
+  charCache.set(id, { data, expires: Date.now() + 600_000 }); // 10 min
 }
 
-// ---------------------------------------------------------------------------
-// Core: fetch character data from one source; returns null on failure
-// ---------------------------------------------------------------------------
 async function fetchFromAniList(animeId) {
   try {
     const payload = await fetchAniListGraphql(
@@ -91,19 +81,18 @@ async function fetchFromAniList(animeId) {
     );
     if (!payload.ok) throw new Error("AniList error " + payload.status);
     const data = await payload.json();
-    const media = data.data?.Media;
+    const media = data.data && data.data.Media;
     if (!media || !media.characters) return null;
 
     const chars = media.characters.edges.map((e) => e.node);
-    const vas = chars.flatMap((c) =>
-      c.voiceActors?.edges?.map((va) => va.node).filter((v) => v) || []
-    );
+    const vas = chars
+      .flatMap((c) => (c.voiceActors && c.voiceActors.edges
+        ? c.voiceActors.edges.map((va) => va.node).filter((v) => v)
+        : []));
 
-    // Separate English and Japanese voice actors
     const englishVas = vas.filter((va) => voiceActorMatch(va, ["EN", "ENG"]));
     const japaneseVas = vas.filter((va) => voiceActorMatch(va, ["JA", "JPN"]));
 
-    // Deduplicate by name (keep first occurrence)
     const dedupe = (arr, getKey) => {
       const seen = new Set();
       return arr.filter((item) => {
@@ -119,10 +108,7 @@ async function fetchFromAniList(animeId) {
         name: va.name,
         role: va.role || "",
         language: va.language || "",
-        image:
-          va.image && va.image[imgKey]
-            ? va.image[imgKey]
-            : null,
+        image: va.image && va.image[imgKey] ? va.image[imgKey] : null,
       }));
 
     return {
@@ -150,21 +136,19 @@ async function fetchFromAniList(animeId) {
 }
 
 async function fetchFromJikan(animeId) {
-  // Jikan v4 fallback – basic character info only
   try {
     const res = await fetch(
-      `https://api.jikan.moe/v4/anime/${animeId}`,
+      "https://api.jikan.moe/v4/anime/" + animeId,
       { signal: AbortSignal.timeout(8000) }
     );
     if (!res.ok) throw new Error("Jikan error " + res.status);
     const data = await res.json();
-    const malChars = data.data?.characters || [];
-    // Very lightweight mapping – just name + image, no VA info
+    const malChars = (data && data.data && data.data.characters) || [];
     return {
       title: {
-        romaji: data.title,
-        english: data.title_english,
-        native: data.title_japanese,
+        romaji: data && data.title,
+        english: data && data.title_english,
+        native: data && data.title_japanese,
       },
       characters: malChars.map((c) => ({
         id: c.mal_id,
@@ -186,75 +170,51 @@ async function fetchFromJikan(animeId) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Public handler
-// ---------------------------------------------------------------------------
-async function handler(req) {
+async function resolveCharacters(animeId) {
+  let data = await fetchFromAniList(animeId);
+  if (data && data.characters.length > 0) return data;
+  const fallback = await fetchFromJikan(animeId);
+  if (fallback) return fallback;
+  return { title: { romaji: "", english: "", native: "" }, characters: [] };
+}
+
+// Node-style request handler (req, res)
+async function handler(req, res) {
   const url = new URL(req.url, "https://localhost");
   const rawId = url.searchParams.get("id");
   if (!/^\d+$/.test(rawId || "") || !Number.isSafeInteger(Number(rawId)) || Number(rawId) < 1) {
-    return new Response(
-      JSON.stringify({ error: "Invalid anime ID" }),
-      { status: 400, headers: { "Content-Type": "application/json" } }
-    );
+    res.statusCode = 400;
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify({ error: "Invalid anime ID" }));
   }
   const animeId = Number(rawId);
 
-  // Check cache first
-  const cached = getCached(animeId);
-  if (cached) return new Response(JSON.stringify(cached), {
-    headers: { "Content-Type": "application/json", "Cache-Control": "public, s-maxage=600, stale-while-revalidate=300" },
-  });
+  const respond = (data) => {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=300");
+    res.end(JSON.stringify(data));
+  };
 
-  // Avoid concurrent identical requests
-  if (charPending.has(animeId)) {
-    return charPending.get(animeId).then((res) => res);
-  }
-
-  const requestPromise = (async () => {
-    // 1️⃣ Try AniList first
-    const data = await fetchFromAniList(animeId);
-    if (data && data.characters.length > 0) {
-      setCached(animeId, data);
-      return new Response(JSON.stringify(data), {
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "public, s-maxage=600, stale-while-revalidate=300",
-        },
-      });
-    }
-    // 2️⃣ Fallback to Jikan
-    const fallback = await fetchFromJikan(animeId);
-    if (fallback) {
-      setCached(animeId, fallback);
-      return new Response(JSON.stringify(fallback), {
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "public, s-maxage=600, stale-while-revalidate=300",
-        },
-      });
-    }
-    // 3️⃣ Empty result – return structure with no characters
-    return new Response(
-      JSON.stringify({
-        title: { romaji: "", english: "", native: "" },
-        characters: [],
-      }),
-      {
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=10",
-        },
+  let task = charPending.get(animeId);
+  if (!task) {
+    task = (async () => {
+      let data = getCached(animeId);
+      if (!data) {
+        data = await resolveCharacters(animeId);
+        setCached(animeId, data);
       }
-    );
-  })();
-
-  charPending.set(animeId, requestPromise);
-  try {
-    return requestPromise;
-  } finally {
-    charPending.delete(animeId);
+      return data;
+    })();
+    charPending.set(animeId, task);
+    task.finally(() => charPending.delete(animeId));
   }
+  return task.then(
+    respond,
+    (err) => {
+      console.error("character request failed", animeId, err);
+      respond({ title: { romaji: "", english: "", native: "" }, characters: [] });
+    }
+  );
 }
 
 module.exports = { handler };

@@ -35,6 +35,8 @@ module.exports = (req, res) => {
     new URL(req.url, "https://localhost").pathname === "/api/episode-metadata"
   )
     return require("../server/episodes.cjs").handler(req, res);
+  if (new URL(req.url, "https://localhost").pathname === "/api/character")
+    return require("../server/character.cjs").handler(req, res);
   if (new URL(req.url, "https://localhost").pathname === "/api/studio-logo")
     return require("../server/studios.cjs").handler(req, res);
   if (new URL(req.url, "https://localhost").pathname === "/api/presence")
