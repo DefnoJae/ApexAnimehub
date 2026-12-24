@@ -343,28 +343,26 @@ async function feedSearchRows(title, episode, season, signal) {
 }
 async function nyaaTracks(title, episode, season, signal) {
   if (!title) return [];
-  const nyaa = (async () => {
+  let rows = [];
+  try {
     const xml = (
       await read(
         "https://nyaa.si/?page=rss&c=1_2&f=0&q=" + encodeURIComponent(title),
         signal,
       )
     ).toString("utf8");
-    return parseNyaaRss(xml, episode);
-  })();
-  const tosho = feedSearchRows(title, episode, season, signal).catch((err) => {
-    if (!String(err).includes("(404)"))
-      console.error("SignSync AnimeTosho search failed", String(err));
-    return [];
-  });
-  let rows = [];
-  try {
-    rows = await nyaa;
+    rows = parseNyaaRss(xml, episode);
   } catch (err) {
     console.error("SignSync Nyaa RSS failed", String(err));
   }
-  if (!rows.length) rows = await tosho;
-  else tosho.catch(() => {});
+  if (!rows.length) {
+    try {
+      rows = await feedSearchRows(title, episode, season, signal);
+    } catch (err) {
+      if (!String(err).includes("(404)"))
+        console.error("SignSync AnimeTosho search failed", String(err));
+    }
+  }
   rows = selectRows(rows, title, episode);
   const results = await Promise.allSettled(
     rows.map(async (row) => {
