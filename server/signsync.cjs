@@ -332,7 +332,7 @@ function selectRows(rows, title, episode) {
         Number(/dual|multi.?audio|signs|songs/i.test(b.title)) -
         Number(/dual|multi.?audio|signs|songs/i.test(a.title)),
     )
-    .slice(0, 8);
+    .slice(0, 5);
 }
 async function feedSearchRows(title, episode, season, signal) {
   // Cloudflare egress to nyaa.si is often rate-limited (429); AnimeTosho's
@@ -541,10 +541,10 @@ async function search(id, episode, preferredTitle) {
           for (
             let offset = 0;
             offset < entries.length && tracks.length < 8;
-            offset += 6
+            offset += 3
           ) {
             const results = await Promise.allSettled(
-              entries.slice(offset, offset + 6).map(async (entry) => {
+              entries.slice(offset, offset + 3).map(async (entry) => {
                 if (!Number.isSafeInteger(Number(entry.id))) return [];
                 const torrent = await json(
                   "https://" + host + "/json?show=torrent&id=" + entry.id,
@@ -562,6 +562,7 @@ async function search(id, episode, preferredTitle) {
             );
             for (const result of results)
               if (result.status === "fulfilled") tracks.push(...result.value);
+            if (tracks.length >= 4) break;
           }
           if (tracks.length) break;
         } catch {
