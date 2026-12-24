@@ -218,11 +218,26 @@ export function SignSync({
       if (!abort.signal.aborted) setBusy(false);
     }
   };
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const playbackKey = `${animeId}:${episode}:${language}:${title}`;
+  const searchedKey = useRef("");
   useEffect(() => {
-    if (follow) void search();
+    if (!follow) return;
+    // Never display the previous episode's signs while the next one loads,
+    // and wait until the player has resolved the anime's title before searching.
+    if (searchedKey.current !== playbackKey) {
+      searchedKey.current = playbackKey;
+      request.current?.abort();
+      setTracks([]);
+      setSelected("");
+      setFonts([]);
+      setStyledFailed(false);
+      setMessage("");
+    }
+    if (title) void searchRef.current();
     return () => request.current?.abort();
-    // Each player mounts a new instance for the exact episode and audio language.
-  }, []);
+  }, [follow, title, playbackKey]);
   useEffect(() => {
     try {
       localStorage.setItem(

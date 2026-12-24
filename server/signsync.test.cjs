@@ -992,6 +992,238 @@ test("a Nyaa 429 falls back to AnimeTosho feed search for the same episode", asy
   }
 });
 
+test("a transient source failure is retried automatically and still finds the episode's signs", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const sign =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}A street sign\n";
+  let orgAttempts = 0;
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987680 },
+        episodes: { "1": { anidbEid: 71001, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid")) {
+      if (u.hostname !== "feed.animetosho.net")
+        return new Response("bad gateway", { status: 502 });
+      orgAttempts++;
+      if (orgAttempts === 1)
+        return new Response("bad gateway", { status: 502 });
+      return Response.json([
+        {
+          id: 50001,
+          anidb_eid: 71001,
+          status: "complete",
+          title: "Show S01E01",
+        },
+      ]);
+    }
+    if (u.searchParams.get("show"))
+      return Response.json({
+        files: [
+          {
+            filename: "Show S01E01.mkv",
+            attachments: [
+              {
+                id: 95001,
+                type: "subtitle",
+                info: {
+                  language_code: "eng",
+                  format: "ASS",
+                  name: "Signs Only [Test]",
+                  forced: true,
+                },
+                url: "https://storage.animetosho.net/attachments/100/retry.ass",
+              },
+            ],
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net") return new Response(sign);
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(987680, 1);
+    assert.equal(result.tracks.length, 1);
+    assert.ok(orgAttempts >= 2, "the failed feed should be retried");
+    assert.ok(orgAttempts <= 3, "retries must be bounded");
+  } finally {
+    global.fetch = before;
+  }
+});
+
+test("font downloads never delay subtitle tracks", async () => {
+  const before = global.fetch;
+  const header =
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  const sign =
+    header +
+    "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}A street sign\n";
+  global.fetch = async (raw, init) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987682 },
+        episodes: { "1": { anidbEid: 71002, seasonNumber: 1 } },
+      });
+    if (u.searchParams.get("eid"))
+      return Response.json([
+        { id: 50002, anidb_eid: 71002, status: "complete", title: "Show S01E01" },
+      ]);
+    if (u.searchParams.get("show"))
+      return Response.json({
+        attachments: [
+          {
+            id: 95002,
+            type: "subtitle",
+            info: { language_code: "eng", format: "ASS", name: "Signs Only [Test]" },
+            url: "https://storage.animetosho.net/attachments/101/signs.ass",
+          },
+          {
+            id: 95003,
+            type: "font",
+            url: "https://storage.animetosho.net/attachments/101/slow.ttf",
+          },
+        ],
+      });
+    if (u.pathname.endsWith("signs.ass")) return new Response(sign);
+    if (u.pathname.endsWith("slow.ttf"))
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => reject(new Error("aborted"))),
+      );
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const start = Date.now();
+    const result = await search(987682, 1);
+    assert.equal(result.tracks.length, 1);
+    assert.ok(Date.now() - start < 2000, "font download must not block tracks");
+    assert.deepEqual(result.fonts, []);
+  } finally {
+    global.fetch = before;
+  }
+});
+
+test("temporary source failures are reported separately from finding no subtitles", async () => {
+  const before = global.fetch;
+  global.fetch = async () => new Response("service unavailable", { status: 503 });
+  let body = "";
+  const res = {
+    setHeader() {},
+    end(v) {
+      body = v;
+    },
+  };
+  try {
+    await handler({ method: "GET", url: "/api/signsync?id=987681&episode=1" }, res);
+    const data = JSON.parse(body);
+    assert.equal(res.statusCode, 503);
+    assert.equal(data.unavailable, true);
+    assert.match(data.message, /temporar|unavailable/i);
+    assert.doesNotMatch(data.message, /No readable English subtitle track/);
+  } finally {
+    global.fetch = before;
+  }
+});
+
+test("SeaSubs release matching rejects the wrong season and prefers Signs & Songs attachments", () => {
+  const a = { id: 1, type: "subtitle" };
+  assert.equal(
+    episodeAttachments(
+      { title: "Show S02E04 1080p", files: [{ filename: "Show.mkv", attachments: [a] }] },
+      4,
+      1,
+    ).length,
+    0,
+  );
+  assert.equal(
+    episodeAttachments(
+      {
+        title: "Show S01E04 1080p",
+        files: [
+          { filename: "Show S01E03.mkv", attachments: [{ ...a, id: 3 }] },
+          { filename: "Show S01E04.mkv", attachments: [a] },
+        ],
+      },
+      4,
+      1,
+    ).length,
+    1,
+  );
+});
+
+test("parallel source reads respect a short per-source budget instead of waiting on a hung host", async () => {
+  const before = global.fetch;
+  let slowAborted = false;
+  global.fetch = async (raw, init) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 987683 },
+        episodes: { "1": { anidbEid: 71003, seasonNumber: 1 } },
+      });
+    if (u.hostname === "feed.animetosho.net" && u.searchParams.get("eid"))
+      return Response.json([
+        { id: 50003, anidb_eid: 71003, status: "complete", title: "Show S01E01" },
+      ]);
+    if (u.hostname === "feed.animetosho.xyz")
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => {
+          slowAborted = true;
+          reject(new Error("aborted"));
+        }),
+      );
+    if (u.searchParams.get("show"))
+      return Response.json({
+        attachments: [
+          {
+            id: 95004,
+            type: "subtitle",
+            info: { language_code: "eng", format: "ASS", name: "Signs Only [Test]" },
+            url: "https://storage.animetosho.net/attachments/102/signs.ass.xz",
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net")
+      return new Response(
+        "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+          "Dialogue: 0,0:00:10.00,0:00:13.00,Signs,,0,0,0,,{\\pos(20,30)}A street sign\n",
+      );
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const start = Date.now();
+    const result = await search(987683, 1);
+    assert.equal(result.tracks.length, 1);
+    assert.ok(Date.now() - start < 3000, "a hung host must not delay fast sources");
+    assert.ok(slowAborted, "the hung host request should be aborted");
+  } finally {
+    global.fetch = before;
+  }
+});
+
+test("a failed search is never cached and is retried on the next attempt", async () => {
+  const before = global.fetch;
+  let attempts = 0;
+  global.fetch = async () => {
+    attempts++;
+    return new Response("bad gateway", { status: 502 });
+  };
+  try {
+    const first = await search(987684, 1);
+    assert.equal(first.unavailable, true);
+    const beforeSecond = attempts;
+    await search(987684, 1);
+    assert.ok(attempts > beforeSecond, "a temporary failure must not be cached");
+  } finally {
+    global.fetch = before;
+  }
+});
+
 test("an AniZip mapping without episode data uses the verified AniDB ID bridge", async () => {
   const before = global.fetch;
   const hash = "f".repeat(40);

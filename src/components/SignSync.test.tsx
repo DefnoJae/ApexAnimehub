@@ -582,6 +582,87 @@ test("SignSync forwards the anime title and retries a transient search failure o
   }
 });
 
+test("with follow on, SignSync waits for the title, re-searches on every episode change, and clears old subtitles", async () => {
+  localStorage.clear();
+  localStorage.setItem(
+    "apex_signsync_v1_207329_sub",
+    JSON.stringify({ follow: true }),
+  );
+  const before = global.fetch;
+  const title = "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life";
+  const calls: string[] = [];
+  const pending = new Map<number, (value: Response) => void>();
+  global.fetch = jest.fn(async (url: string) => {
+    calls.push(url);
+    const episode = Number(new URL(url, "http://localhost").searchParams.get("episode"));
+    return new Promise<Response>((resolve) => pending.set(episode, resolve));
+  }) as unknown as typeof fetch;
+  const node = document.createElement("div");
+  document.body.append(node);
+  const root = createRoot(node);
+  function Harness({ episode, animeTitle }: { episode: number; animeTitle: string }) {
+    const host = useRef<HTMLDivElement>(null);
+    return (
+      <div ref={host} className="apex-native-player">
+        <SignSync
+          animeId={207329}
+          episode={episode}
+          language="sub"
+          title={animeTitle}
+          root={host}
+          position={() => 11}
+        />
+      </div>
+    );
+  }
+  const respond = (episode: number, text: string) =>
+    pending.get(episode)!({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        tracks: [
+          {
+            id: String(episode),
+            label: "English Signs",
+            cues: [{ start: 10, end: 15, text }],
+          },
+        ],
+        message: "Timing is unverified.",
+      }),
+    } as unknown as Response);
+  try {
+    await act(async () => root.render(<Harness episode={5} animeTitle="" />));
+    expect(calls).toHaveLength(0);
+    await act(async () => root.render(<Harness episode={5} animeTitle={title} />));
+    expect(calls).toEqual([
+      "/api/signsync?id=207329&episode=5&title=" + encodeURIComponent(title),
+    ]);
+    await act(async () => {
+      respond(5, "Episode 5 sign");
+      await Promise.resolve();
+    });
+    expect(node.querySelector(".signsync-captions")?.textContent).toBe(
+      "Episode 5 sign",
+    );
+    await act(async () => root.render(<Harness episode={6} animeTitle={title} />));
+    expect(node.querySelector(".signsync-captions")).toBeNull();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toContain("episode=6");
+    await act(async () => {
+      respond(6, "Episode 6 sign");
+      await Promise.resolve();
+    });
+    expect(node.querySelector(".signsync-captions")?.textContent).toBe(
+      "Episode 6 sign",
+    );
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    global.fetch = before;
+    localStorage.clear();
+  }
+});
+
 test("Try other subtitles lists every source, cycles, and saves the choice for the anime", async () => {
   const app = mountSignSync({ tracks: TWO_TRACKS });
   try {
