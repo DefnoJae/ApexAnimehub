@@ -660,6 +660,84 @@ test("default track selection prefers English over Russian cues", () => {
   assert.equal(deduped[1].id, "3735929054", "Russian track should be second");
 });
 
+test("mixed Dialogue & Signs subtitles never become the default signs track", async () => {
+  const before = global.fetch;
+  const mixed =
+    "[Script Info]\n[V4+ Styles]\nFormat: Name\nStyle: Default\nStyle: Signs\n[Events]\n" +
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+    "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,I was just practicing to cry.\n" +
+    "Dialogue: 0,0:00:04.00,0:00:05.00,Signs,,0,0,0,,DRIP\n";
+  const signsOnly =
+    "[Script Info]\n[V4+ Styles]\nFormat: Name\nStyle: Signs\n[Events]\n" +
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+    "Dialogue: 0,0:00:04.00,0:00:05.00,Signs,,0,0,0,,DRIP\n";
+  global.fetch = async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === "api.ani.zip")
+      return Response.json({
+        mappings: { anilist_id: 207330 },
+        episodes: { "5": { anidbEid: 317995, seasonNumber: 1 } },
+      });
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("eid") === "317995")
+      return Response.json([
+        { anidb_eid: 317995, title: "[TSPlease] Show - S01E05", id: 702233 },
+      ]);
+    if (u.hostname === "feed.animetosho.xyz" && u.searchParams.get("id") === "702233")
+      return Response.json({
+        id: 702233,
+        attachments: [
+          {
+            id: 3761040,
+            type: "subtitle",
+            info: {
+              language_code: "eng",
+              format: "ASS",
+              name: "Dialogue & Signs [TSPlease]",
+              default: true,
+            },
+            url: "https://storage.animetosho.net/attachments/1000a/925c.xz",
+          },
+          {
+            id: 3761041,
+            type: "subtitle",
+            info: {
+              language_code: "eng",
+              format: "ASS",
+              name: "Signs Only [TSPlease]",
+              forced: true,
+            },
+            url: "https://storage.animetosho.net/attachments/1000a/925d.xz",
+          },
+        ],
+      });
+    if (u.hostname === "storage.animetosho.net")
+      return new Response(
+        u.pathname.endsWith("925c.xz") ? mixed : signsOnly,
+      );
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const result = await search(207330, 5);
+    assert.equal(result.tracks[0].kind, "signs");
+    assert.ok(/Signs Only|Forced/i.test(result.tracks[0].label));
+    assert.ok(result.tracks[0].cues.some((cue) => /DRIP/.test(cue.text)));
+    assert.ok(
+      result.tracks[0].cues.every((cue) => !/practicing/.test(cue.text)),
+      "the default signs track must not contain dialogue",
+    );
+    assert.ok(
+      result.tracks.every(
+        (track) =>
+          track.kind !== "signs" ||
+          track.cues.every((cue) => !/practicing/.test(cue.text)),
+      ),
+      "no track labelled signs may contain dialogue",
+    );
+  } finally {
+    global.fetch = before;
+  }
+});
+
 test("search without an episode mapping and no source title is friendly", async () => {
   const before = global.fetch;
   global.fetch = async () =>

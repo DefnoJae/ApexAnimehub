@@ -100,6 +100,15 @@ function episodeAttachments(torrent, episode, season) {
     ).values(),
   ];
 }
+function signsPriority(track) {
+  if (track.kind !== "signs") return 0;
+  if (track.label.startsWith("Signs & Songs (extracted)")) return 1;
+  return /\bforced\b|signs?\s*only|signs?\s*(?:&|\+|and)\s*songs?|lyrics?|karaoke/i.test(
+    track.label,
+  )
+    ? 2
+    : 1;
+}
 function englishScore(track) {
   // Sample cues spread across the whole track so title-card English at the
   // start doesn't mask non-English body text (e.g. Russian/Signs tracks).
@@ -201,9 +210,12 @@ async function torrentTracks(torrent, episode, season, signal, release, prefix) 
     if (isNonEnglish && !/\benglish\b/i.test(name)) continue;
     const n = Number(a.id);
     if (!Number.isSafeInteger(n) || n <= 0) continue;
+    // "Dialogue & Signs" mixes full dialogue with on-screen text; derive
+    // signs-only cues from it instead of treating the whole track as signs.
     const explicit =
-      /signs?|songs?|lyrics?|karaoke|forced/i.test(label) ||
-      meta.forced === true;
+      !/\bdialogue\b/i.test(label) &&
+      (/signs?|songs?|lyrics?|karaoke|forced/i.test(label) ||
+        meta.forced === true);
     const type = String(meta.codec || meta.format || "ass").toLowerCase();
     if (!explicit && !/ass|ssa|srt|vtt|subrip|webvtt/.test(type)) continue;
     candidates.push({ a, n, label, explicit });
@@ -617,10 +629,11 @@ async function search(id, episode, preferredTitle) {
     const deduped = [
       ...new Map(tracks.map((track) => [track.id, track])).values(),
     ];
-    // Prefer real signs over full captions, then actual English over a
-    // Russian/Signs track with misleading metadata.
+    // Prefer explicit signs-only / forced / signs & songs tracks, then derived
+    // signs, then full captions; within a tier prefer real English.
     deduped.sort(
       (a, b) =>
+        signsPriority(b) - signsPriority(a) ||
         Number(b.kind === "signs") - Number(a.kind === "signs") ||
         englishScore(b) - englishScore(a),
     );
