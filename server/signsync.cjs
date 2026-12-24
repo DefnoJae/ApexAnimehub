@@ -59,6 +59,19 @@ async function read(url, signal, redirects = 0, timeout = 6000) {
 async function json(url, signal, redirects = 0, timeout = 6000) {
   return JSON.parse((await read(url, signal, redirects, timeout)).toString("utf8"));
 }
+let activeReads = 0;
+const waitingReads = [];
+async function boundedRead(url, signal) {
+  if (activeReads >= 8)
+    await new Promise((resolve) => waitingReads.push(resolve));
+  activeReads++;
+  try {
+    return await read(url, signal);
+  } finally {
+    activeReads--;
+    waitingReads.shift()?.();
+  }
+}
 function episodeAttachments(torrent, episode, season) {
   const files = torrent.files || [];
   const matches = (name, requireNumber) => {
@@ -204,7 +217,7 @@ async function torrentTracks(torrent, episode, season, signal, release, prefix) 
         "https://animetosho.org/storage/attach/" +
           n.toString(16).padStart(8, "0") +
           "/subtitle.ass.xz";
-      const bytes = await read(url, signal);
+      const bytes = await boundedRead(url, signal);
       return bytes.subarray(0, 6).toString("hex") === "fd377a585a00"
         ? require("./seasubs-xz.cjs").decode(bytes)
         : bytes.toString("utf8");
@@ -413,7 +426,7 @@ async function releaseFonts(torrent, signal) {
   for (const attachment of files.filter((a) => a.type === "font").slice(0, 6)) {
     if (!attachment.url) continue;
     try {
-      const bytes = await read(attachment.url, signal);
+      const bytes = await boundedRead(attachment.url, signal);
       if (bytes.length > 250000 || size + bytes.length > 700000) continue;
       const magic = bytes.subarray(0, 4).toString("hex");
       if (
