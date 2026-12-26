@@ -1052,6 +1052,11 @@ input:focus-visible {
     padding-top: 15px;
     padding-bottom: 85px;
   }
+  .my-library-stars {
+    /* -15px reaches the very top of the page on phones. */
+    top: -15px;
+    height: 400px;
+  }
   .search-backdrop {
     padding-top: 28px;
   }
@@ -1130,7 +1135,59 @@ input:focus-visible {
 
 /* Clear glass inspired by seunghan91/ios27-design-system; deliberately less frost. */
 .my-library {
+  position: relative;
+  isolation: isolate;
   padding: 24px clamp(20px, 5vw, 80px) 120px;
+}
+.my-library-stars {
+  position: absolute;
+  /* -24px reaches the very top of the page on phones, underneath the nav pill. */
+  top: -24px;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  /* Soft fade from opaque at top to transparent at bottom, letting the
+     normal #0d0d10 bg show through just below the search/filters area.
+     The mask stop is at 52% of the SVG height so the fade aligns with
+     the bottom of the filter area on typical page layouts. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 52%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 52%,
+    transparent 100%
+  );
+}
+.my-library-stars svg {
+  display: block;
+  width: 100%;
+  /* Height is fluid — the mask gradient at 52% will fade the stars
+     just below the search/filters area on any screen width. */
+  height: 100%;
+}
+@keyframes my-list-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.my-library-stars .star-twinkle {
+  animation: my-list-star-twinkle 8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-library-stars .star-twinkle {
+    animation: none;
+  }
 }
 .my-library h1 {
   font-size: 36px;

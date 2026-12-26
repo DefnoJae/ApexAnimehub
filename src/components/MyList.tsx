@@ -1,4 +1,5 @@
 import { StyledSelect } from "./StyledSelect";
+import { StarrySky } from "./StarrySky";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Dice5, MinusCircle } from "lucide-react";
 import { fetchAnilist, isRateLimitError } from "../utils/anilist";
@@ -292,6 +293,7 @@ export function MyList({
   }, [hasMore, canObserve, visibleCount, search, provider, status, sort]);
   return (
     <section className="my-library">
+      <StarrySky />
       <div className="section-heading">
         <h1 className="discovery-title">My List</h1>
         <button
