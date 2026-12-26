@@ -11,9 +11,11 @@ export function StyledSelect({
   style,
   id,
   leadingIcon,
+  displayValue,
   ...props
 }: React.SelectHTMLAttributes<HTMLSelectElement> & {
   leadingIcon?: React.ReactNode;
+  displayValue?: string;
 }) {
   const uid = useId();
   const native = useRef<HTMLSelectElement>(null);
@@ -198,11 +200,13 @@ export function StyledSelect({
         <span
           className="styled-select-value"
           title={
+            displayValue ||
             choices.find((option) => option.value === selected)?.label ||
             undefined
           }
         >
-          {choices.find((option) => option.value === selected)?.label ||
+          {displayValue ||
+            choices.find((option) => option.value === selected)?.label ||
             "Choose an option"}
         </span>
         <ChevronDown size={14} aria-hidden="true" />

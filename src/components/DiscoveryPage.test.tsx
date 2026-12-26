@@ -2,7 +2,11 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { DiscoveryPage } from "./DiscoveryPage";
-import { fetchDiscovery, fetchDiscoveryOptions } from "../utils/discovery";
+import {
+  defaultFilters,
+  fetchDiscovery,
+  fetchDiscoveryOptions,
+} from "../utils/discovery";
 import type { useAccounts } from "../hooks/useAccounts";
 jest.mock("../utils/discovery", () => ({
   ...jest.requireActual("../utils/discovery"),
@@ -144,4 +148,40 @@ test("filter changes debounce automatically and send real selected tags without 
     "anilist",
   );
   expect(node.querySelector('button[type="submit"]')).toBeNull();
+});
+test("Clear all resets search and filters to defaults", async () => {
+  await act(async () =>
+    root.render(<DiscoveryPage accounts={accounts} onSelect={jest.fn()} />),
+  );
+  const input = node.querySelector(
+    '[aria-label="Search discovery"]',
+  ) as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!;
+  act(() => {
+    setter.call(input, "Naruto");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(350);
+  });
+  expect(fetchDiscovery).toHaveBeenLastCalledWith(
+    expect.objectContaining({ search: "Naruto" }),
+    1,
+    expect.anything(),
+    "anilist",
+  );
+  act(() => (node.querySelector(".discovery-clear") as HTMLButtonElement).click());
+  expect(input.value).toBe("");
+  await act(async () => {
+    jest.advanceTimersByTime(350);
+  });
+  expect(fetchDiscovery).toHaveBeenLastCalledWith(
+    { ...defaultFilters, sort: "trending" },
+    1,
+    expect.anything(),
+    "anilist",
+  );
 });

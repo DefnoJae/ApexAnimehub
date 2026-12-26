@@ -1,7 +1,17 @@
 import { StyledSelect } from "./StyledSelect";
 import { fetchAnilist } from "../utils/anilist";
 import React, { useEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import {
+  Calendar,
+  ChevronDown,
+  Landmark,
+  Search,
+  Sparkles,
+  Star,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   defaultFilters,
   DiscoveryFilters,
@@ -54,25 +64,65 @@ function savedFilters(): DiscoveryFilters {
   } catch {}
   return { ...defaultFilters, sort: "trending" };
 }
+function useDropdownMenu() {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [shift, setShift] = useState(0);
+  const align = () => {
+    const el = ref.current;
+    if (!el?.open) return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(250, window.innerWidth - 24);
+    setShift(
+      Math.min(
+        0,
+        Math.max(
+          12 - rect.left,
+          window.innerWidth - 12 - (rect.left + width),
+        ),
+      ),
+    );
+  };
+  useEffect(() => {
+    if (!ref.current?.open) return;
+    align();
+    window.addEventListener("resize", align);
+    return () => window.removeEventListener("resize", align);
+  });
+  return { ref, shift, align };
+}
 function Choices({
   label,
+  icon,
   options,
   selected,
   onChange,
 }: {
   label: string;
+  icon: React.ReactNode;
   options: string[];
   selected: string[];
   onChange: (next: string[]) => void;
 }) {
   const [search, setSearch] = useState("");
+  const menu = useDropdownMenu();
   return (
-    <details className="discovery-choice">
+    <details
+      className="discovery-choice"
+      ref={menu.ref}
+      onToggle={menu.align}
+    >
       <summary>
-        {label}
-        {selected.length ? " +" + selected.length : ""}
+        {icon}
+        <span>
+          {label}
+          {selected.length ? " +" + selected.length : ""}
+        </span>
+        <ChevronDown size={14} aria-hidden="true" />
       </summary>
-      <div className="discovery-choice-menu">
+      <div
+        className="discovery-choice-menu"
+        style={menu.shift ? { left: `${menu.shift}px` } : undefined}
+      >
         <input
           aria-label={"Find " + label.toLowerCase()}
           placeholder={"Find " + label.toLowerCase() + "..."}
@@ -329,22 +379,57 @@ export function DiscoveryPage({
     label: string,
     key: keyof DiscoveryFilters,
     choices: string[][],
-  ) => (
-    <label className="discovery-inline-filter">
-      <span>{label}</span>
-      <StyledSelect
-        aria-label={label}
-        value={String(draft[key] || "")}
-        onChange={(e) => change(key, e.target.value)}
-      >
-        {choices.map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </StyledSelect>
-    </label>
-  );
+    {
+      icon,
+      prefix,
+      shortAny = false,
+    }: {
+      icon?: React.ReactNode;
+      prefix?: string;
+      shortAny?: boolean;
+    } = {},
+  ) => {
+    const value = String(draft[key] || "");
+    const text =
+      choices.find(([choice]) => choice === value)?.[1] || "Choose an option";
+    const display = shortAny && text.startsWith("Any") ? "Any" : text;
+    const lead =
+      icon || prefix ? (
+        <span className="discovery-pill-lead">
+          {icon}
+          {prefix && <span className="discovery-pill-prefix">{prefix}</span>}
+        </span>
+      ) : undefined;
+    return (
+      <label className="discovery-inline-filter">
+        <StyledSelect
+          aria-label={prefix ? `${prefix}: ${display}` : `${label}: ${display}`}
+          className="discovery-pill-select"
+          leadingIcon={lead}
+          displayValue={display}
+          value={value}
+          onChange={(e) => change(key, e.target.value)}
+        >
+          {choices.map(([choice, text]) => (
+            <option key={choice} value={choice}>
+              {text}
+            </option>
+          ))}
+        </StyledSelect>
+      </label>
+    );
+  };
+  const studioMenu = useDropdownMenu();
+  const yearMenu = useDropdownMenu();
+  const clearAll = () => {
+    const reset = { ...defaultFilters, sort: "trending" };
+    setDraft(reset);
+    setStudioQuery("");
+    try {
+      localStorage.setItem("apex_discovery_v2", JSON.stringify(reset));
+    } catch {}
+    if (studioId) onClearStudio?.();
+  };
   return (
     <section className="discovery-page discovery-refresh">
       <header className="discovery-heading">
@@ -355,7 +440,7 @@ export function DiscoveryPage({
       </header>
       <div className="discovery-toolbar">
         <label className="discovery-inline-search">
-          <Search size={17} />
+          <Search size={16} aria-hidden="true" />
           <input
             aria-label="Search discovery"
             placeholder="Search anime..."
@@ -369,101 +454,148 @@ export function DiscoveryPage({
           ["score", "Top rated"],
           ["start_date", "Newest"],
           ["title", "A-Z"],
-        ])}
-        <Choices
-          label="Genres"
-          options={options.genres}
-          selected={genres}
-          onChange={(names) =>
-            setDraft((p) => ({
-              ...p,
-              genres: names.map((name) => "name:" + name),
-            }))
-          }
-        />
-        <details className="discovery-choice discovery-studio-choice">
-          <summary>Studio{studioId ? " +1" : ""}</summary>
-          <div className="discovery-choice-menu">
-            <input
-              aria-label="Find studio"
-              placeholder="Find studio..."
-              value={studioQuery}
-              onChange={(e) => setStudioQuery(e.target.value)}
-            />
-            <div className="discovery-studio-results">
-              {studioSearching && <p role="status">Loading studios...</p>}
-              {!studioSearching && studioMatches.length === 0 && (
-                <p role="status">No studios found.</p>
-              )}
-              {studioMatches.map((studio) => (
-                <button
-                  key={studio.id}
-                  type="button"
-                  className="discovery-studio-option"
-                  onClick={() => {
-                    onStudioSelect?.(studio.id, studio.name);
-                    setStudioQuery("");
-                  }}
-                >
-                  {studio.name}
-                </button>
+        ], { prefix: "Sort" })}
+        <button
+          type="button"
+          className="discovery-clear"
+          onClick={clearAll}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          <span>Clear all</span>
+        </button>
+        <div className="discovery-filter-row">
+          <Choices
+            label="Genres"
+            icon={<Sparkles size={14} aria-hidden="true" />}
+            options={options.genres}
+            selected={genres}
+            onChange={(names) =>
+              setDraft((p) => ({
+                ...p,
+                genres: names.map((name) => "name:" + name),
+              }))
+            }
+          />
+          <details
+            className="discovery-choice discovery-studio-choice"
+            ref={studioMenu.ref}
+            onToggle={studioMenu.align}
+          >
+            <summary>
+              <Landmark size={14} aria-hidden="true" />
+              <span>Studio{studioId ? " +1" : ""}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </summary>
+            <div
+              className="discovery-choice-menu"
+              style={
+                studioMenu.shift
+                  ? { left: `${studioMenu.shift}px` }
+                  : undefined
+              }
+            >
+              <input
+                aria-label="Find studio"
+                placeholder="Find studio..."
+                value={studioQuery}
+                onChange={(e) => setStudioQuery(e.target.value)}
+              />
+              <div className="discovery-studio-results">
+                {studioSearching && <p role="status">Loading studios...</p>}
+                {!studioSearching && studioMatches.length === 0 && (
+                  <p role="status">No studios found.</p>
+                )}
+                {studioMatches.map((studio) => (
+                  <button
+                    key={studio.id}
+                    type="button"
+                    className="discovery-studio-option"
+                    onClick={() => {
+                      onStudioSelect?.(studio.id, studio.name);
+                      setStudioQuery("");
+                    }}
+                  >
+                    {studio.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </details>
+          <Choices
+            label="Tags"
+            icon={<Tag size={14} aria-hidden="true" />}
+            options={options.tags}
+            selected={draft.tags || []}
+            onChange={(tags) => setDraft((p) => ({ ...p, tags }))}
+          />
+          <details
+            className="discovery-choice"
+            ref={yearMenu.ref}
+            onToggle={yearMenu.align}
+          >
+            <summary>
+              <Calendar size={14} aria-hidden="true" />
+              <span>Year</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </summary>
+            <div
+              className="discovery-choice-menu discovery-years"
+              style={
+                yearMenu.shift ? { left: `${yearMenu.shift}px` } : undefined
+              }
+            >
+              {(["from", "to"] as const).map((key) => (
+                <label key={key}>
+                  <span>{key === "from" ? "From" : "To"}</span>
+                  <StyledSelect
+                    aria-label={key + " year"}
+                    value={draft[key]}
+                    onChange={(e) => change(key, e.target.value)}
+                  >
+                    <option value="">Any year</option>
+                    {discoveryYears.map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </StyledSelect>
+                </label>
               ))}
             </div>
-          </div>
-        </details>
-        <Choices
-          label="Tags"
-          options={options.tags}
-          selected={draft.tags || []}
-          onChange={(tags) => setDraft((p) => ({ ...p, tags }))}
-        />
-        <details className="discovery-choice">
-          <summary>Year</summary>
-          <div className="discovery-choice-menu discovery-years">
-            {(["from", "to"] as const).map((key) => (
-              <label key={key}>
-                <span>{key === "from" ? "From" : "To"}</span>
-                <StyledSelect
-                  aria-label={key + " year"}
-                  value={draft[key]}
-                  onChange={(e) => change(key, e.target.value)}
-                >
-                  <option value="">Any year</option>
-                  {discoveryYears.map((year) => (
-                    <option key={year} value={year}>{year}</option>
-                  ))}
-                </StyledSelect>
-              </label>
-            ))}
-          </div>
-        </details>
-        {select("Season", "season", [
-          ["", "Any season"],
-          ...["winter", "spring", "summer", "fall"].map((v) => [v, v]),
-        ])}
-        {select("Format", "format", [
-          ["", "Any format"],
-          ...["TV", "Movie", "OVA", "ONA", "Special"].map((v) => [
-            v.toLowerCase(),
-            v,
-          ]),
-        ])}
-        {select("Airing status", "status", [
-          ["", "Any status"],
-          ["airing", "Airing"],
-          ["complete", "Finished"],
-          ["upcoming", "Upcoming"],
-        ])}
-        {select("Language", "audio", [
-          ["any", "Sub & Dub"],
-          ["sub", "Sub"],
-          ["dub", "English dub"],
-        ])}
-        {select("Minimum rating", "score", [
-          ["0", "Any rating"],
-          ...[5, 6, 7, 8, 9].map((v) => [String(v), v + "+ / 10"]),
-        ])}
-        {select("My list status", "listStatus", statuses)}
+          </details>
+          {select("Season", "season", [
+            ["", "Any season"],
+            ...["winter", "spring", "summer", "fall"].map((v) => [v, v]),
+          ], { prefix: "Season", shortAny: true })}
+          {select("Format", "format", [
+            ["", "Any format"],
+            ...["TV", "Movie", "OVA", "ONA", "Special"].map((v) => [
+              v.toLowerCase(),
+              v,
+            ]),
+          ], { prefix: "Format", shortAny: true })}
+          {select("Airing status", "status", [
+            ["", "Any status"],
+            ["airing", "Airing"],
+            ["complete", "Finished"],
+            ["upcoming", "Upcoming"],
+          ], { prefix: "Status", shortAny: true })}
+          {select("Language", "audio", [
+            ["any", "Sub & Dub"],
+            ["sub", "Sub"],
+            ["dub", "English dub"],
+          ], { prefix: "Language" })}
+          {select("Minimum rating", "score", [
+            ["0", "Any rating"],
+            ...[5, 6, 7, 8, 9].map((v) => [String(v), v + "+ / 10"]),
+          ], {
+            icon: <Star size={14} aria-hidden="true" />,
+            prefix: "Rating",
+            shortAny: true,
+          })}
+          {select("My list status", "listStatus", statuses, {
+            prefix: "My list",
+            shortAny: true,
+          })}
+        </div>
       </div>
       <div className="discovery-active-filters">
         {studioId && (
@@ -477,15 +609,6 @@ export function DiscoveryPage({
             <X size={12} />
           </button>
         ))}
-        <button
-          className="discovery-clear"
-          onClick={() => {
-            if (studioId) onClearStudio?.();
-            else setDraft({ ...defaultFilters, sort: "trending" });
-          }}
-        >
-          Clear all
-        </button>
       </div>
       {listUnavailable && (
         <p role="status">
