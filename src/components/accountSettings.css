@@ -1,0 +1,430 @@
+.account-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.account-settings-panel {
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 30px;
+  border: 1px solid rgba(168, 85, 247, 0.48);
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(124, 58, 237, 0.1), transparent 62%),
+    #0e0c14;
+  box-shadow:
+    0 0 0 1px rgba(168, 85, 247, 0.12),
+    0 0 34px rgba(139, 92, 246, 0.26),
+    0 24px 72px rgba(0, 0, 0, 0.72);
+  color: #f6f3fb;
+  font-family: Nunito, system-ui, sans-serif;
+}
+
+.account-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.account-settings-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.account-settings-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e9e3f4;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+
+.account-settings-close:hover {
+  background: rgba(183, 133, 247, 0.16);
+  border-color: rgba(183, 133, 247, 0.45);
+  color: #fff;
+}
+
+.account-settings-intro {
+  margin: 0 0 26px;
+  color: #c2bccf;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.account-settings-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.account-provider-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.account-provider-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.account-logo {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.account-logo svg {
+  width: 28px;
+  height: 28px;
+}
+
+.account-logo-anilist {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(145deg, #202035, #13111d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.account-logo-mal {
+  background: linear-gradient(145deg, #3a62bc, #24478f);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.account-provider-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.account-status-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.account-status-connected {
+  background: rgba(34, 197, 94, 0.14);
+  color: #61e294;
+}
+
+.account-status-disconnected {
+  background: rgba(255, 255, 255, 0.06);
+  color: #a9a2b8;
+}
+
+.account-status-checking {
+  background: rgba(168, 85, 247, 0.14);
+  color: #c9a5f7;
+}
+
+.account-status-setup {
+  background: rgba(251, 191, 36, 0.12);
+  color: #f6c45a;
+}
+
+.account-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  border: 1px solid rgba(196, 181, 253, 0.3);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #ddd0fa;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+
+.account-action-disconnect:hover:not(:disabled),
+.account-action-disconnect:focus-visible {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+.account-action-connect:hover {
+  border-color: rgba(183, 133, 247, 0.65);
+  background: rgba(139, 92, 246, 0.18);
+  color: #f4ebff;
+}
+
+.account-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.account-setup-note {
+  flex-shrink: 0;
+  color: #f6c45a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.account-settings-option {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 26px;
+  cursor: pointer;
+}
+
+.account-settings-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.account-settings-checkbox:hover {
+  border-color: #a78bfa;
+}
+
+.account-settings-checkbox:checked {
+  border-color: #8b5cf6;
+  background: #7c4dff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E")
+    center / 15px 15px no-repeat;
+}
+
+.account-settings-option-label {
+  display: block;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.account-settings-helper {
+  margin: 6px 0 0;
+  color: #b9b3c6;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.account-settings-ratings {
+  display: block;
+  margin-top: 26px;
+}
+
+.account-settings-ratings-label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.account-settings-ratings .styled-select {
+  display: block;
+  width: 100%;
+}
+
+.account-settings-ratings .styled-select-trigger {
+  gap: 12px;
+  min-height: 50px;
+  padding: 10px 16px;
+  border-color: rgba(255, 255, 255, 0.13);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #f2edfa;
+  font-size: 16px;
+}
+
+.account-settings-ratings .styled-select-trigger > svg {
+  opacity: 0.75;
+}
+
+.account-settings-notice {
+  margin: 18px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.account-settings-notice-info {
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  background: rgba(139, 92, 246, 0.12);
+  color: #dbc4ff;
+}
+
+.account-settings-notice-error {
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fbd37a;
+}
+
+.account-settings-divider {
+  height: 1px;
+  margin: 26px 0 20px;
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.account-settings-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #c39bfa;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.18s;
+}
+
+.account-settings-refresh:hover {
+  color: #e0c7ff;
+}
+
+.account-settings-backdrop :is(button, a, input):focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .account-settings-backdrop {
+    padding: 12px;
+  }
+
+  .account-settings-panel {
+    max-height: calc(100dvh - 24px);
+    padding: 22px 18px;
+    border-radius: 22px;
+  }
+
+  .account-settings-title {
+    font-size: 24px;
+  }
+
+  .account-settings-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  .account-settings-intro {
+    margin-bottom: 20px;
+    font-size: 14px;
+  }
+
+  .account-provider-card {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .account-provider-info {
+    gap: 10px;
+  }
+
+  .account-logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+  }
+
+  .account-logo svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .account-provider-name {
+    font-size: 16px;
+  }
+
+  .account-status {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+
+  .account-action {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+
+  .account-settings-option-label,
+  .account-settings-ratings-label,
+  .account-settings-refresh {
+    font-size: 16px;
+  }
+
+  .account-settings-helper {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-settings-close,
+  .account-action,
+  .account-settings-checkbox,
+  .account-settings-refresh {
+    transition: none;
+  }
+}

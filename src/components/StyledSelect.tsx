@@ -10,8 +10,11 @@ export function StyledSelect({
   className = "",
   style,
   id,
+  leadingIcon,
   ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+}: React.SelectHTMLAttributes<HTMLSelectElement> & {
+  leadingIcon?: React.ReactNode;
+}) {
   const uid = useId();
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -187,6 +190,11 @@ export function StyledSelect({
           if (!menu.current?.contains(event.relatedTarget)) setOpen(false);
         }}
       >
+        {leadingIcon && (
+          <span className="styled-select-leading-icon" aria-hidden="true">
+            {leadingIcon}
+          </span>
+        )}
         <span
           className="styled-select-value"
           title={

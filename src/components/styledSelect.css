@@ -49,6 +49,15 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+.styled-select-leading-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: #c7bfd5;
+}
+.styled-select-leading-icon + .styled-select-value {
+  margin-right: auto;
+}
 .styled-select-value {
   overflow: hidden;
   text-overflow: ellipsis;
