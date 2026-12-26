@@ -1,17 +1,4 @@
 {
-  "name": "apexanime-backup",
-  "main": "server/cloudflare.mjs",
-  "compatibility_date": "2026-11-13",
-  "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
-  "keep_vars": true,
-  "vars": {
-    "APP_ORIGIN": "https://apexanime.pages.dev"
-  },
-  "assets": {
-    "directory": "./build",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api", "/api/*"]
-  }
+  "name": "apexanime",
+  "pages_build_output_dir": "./build"
 }
