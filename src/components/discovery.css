@@ -1,10 +1,10 @@
 .discovery-refresh {
   max-width: 1800px;
   margin: auto;
-  padding: 20px 4vw 80px;
+  padding: 14px 4vw 80px;
 }
 .discovery-refresh .discovery-heading {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .discovery-refresh .discovery-heading h1 {
   font-size: 30px;
@@ -23,6 +23,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 16px;
 }
 .discovery-inline-search,
 .discovery-inline-filter .styled-select-trigger,
@@ -200,7 +201,7 @@
   flex-wrap: wrap;
 }
 .discovery-active-filters:not(:empty) {
-  margin: 8px 0 12px;
+  margin: 0 0 16px;
 }
 .discovery-active-filters button {
   display: flex;
@@ -260,7 +261,7 @@
     gap: 20px 10px;
   }
   .discovery-refresh {
-    padding-top: 16px;
+    padding-top: 12px;
   }
   .discovery-toolbar {
     gap: 8px;
